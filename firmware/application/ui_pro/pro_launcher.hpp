@@ -2,11 +2,13 @@
 
 #include "ui_navigation.hpp"
 #include "pro_widgets.hpp"
+#include "radio_state.hpp"
+#include "spec_an_sweep.hpp"
+#include "event_m0.hpp"
 #include <array>
 
 namespace ui::pro {
 
-// Home launcher sized strictly for 240x288 (between SystemStatusView and InformationView)
 class ProLauncherView : public View {
 public:
     explicit ProLauncherView(NavigationView& nav);
@@ -22,7 +24,7 @@ private:
     NavigationView& nav_;
     ProCard card_rx_;
     ProCard card_tx_;
-    ProCard card_antenna_;
+    ProCard card_tools_;
     ProCard card_system_;
     ProCard card_mode_;
     ProFooterHint footer_;
@@ -30,7 +32,6 @@ private:
     void refresh_labels();
 };
 
-// Categorized RX menu (launches real internal apps & SD .ppma apps)
 class ProRxMenuView : public View {
 public:
     explicit ProRxMenuView(NavigationView& nav);
@@ -55,7 +56,6 @@ private:
     void rebuild_list();
 };
 
-// Categorized TX menu with Novice TX Guard prep screen before real TX launch
 class ProTxMenuView : public View {
 public:
     explicit ProTxMenuView(NavigationView& nav);
@@ -80,7 +80,6 @@ private:
     void rebuild_list();
 };
 
-// TX Guard checklist shown before opening a transmitter app in Novice mode
 class ProTxPrepView : public View {
 public:
     ProTxPrepView(NavigationView& nav,
@@ -109,7 +108,29 @@ private:
     ProFooterHint footer_;
 };
 
-// Interactive Antenna Advisor with visual 10..70cm telescopic scale
+class ProToolsView : public View {
+public:
+    explicit ProToolsView(NavigationView& nav);
+    ProToolsView(const ProToolsView&) = delete;
+    ProToolsView& operator=(const ProToolsView&) = delete;
+
+    void focus() override;
+    void paint(Painter& painter) override;
+    bool on_key(const KeyEvent key) override;
+    bool on_encoder(const EncoderEvent delta) override;
+    std::string title() const override { return "Tools & Games"; }
+
+private:
+    NavigationView& nav_;
+    ProSubBar header_;
+    ProCard card_antenna_;
+    ProCard card_games_;
+    ProCard card_utils_;
+    ProCard card_trx_;
+    ProCard card_files_;
+    ProFooterHint footer_;
+};
+
 class ProAntennaView : public View {
 public:
     explicit ProAntennaView(NavigationView& nav);
@@ -130,7 +151,6 @@ private:
     size_t preset_idx_;
 };
 
-// System & Settings screen (Theme, Novice/Expert, Region, Classic Mayhem fallback)
 class ProSystemView : public View {
 public:
     explicit ProSystemView(NavigationView& nav);
@@ -154,6 +174,66 @@ private:
     ProFooterHint footer_;
 
     void refresh_labels();
+};
+
+// Smart Spectrum Scanner with background subtraction & 1-click Audio Listen
+class ProSmartScanView : public View {
+public:
+    explicit ProSmartScanView(NavigationView& nav);
+    ~ProSmartScanView();
+    ProSmartScanView(const ProSmartScanView&) = delete;
+    ProSmartScanView& operator=(const ProSmartScanView&) = delete;
+
+    void focus() override;
+    void paint(Painter& painter) override;
+    bool on_key(const KeyEvent key) override;
+    bool on_encoder(const EncoderEvent delta) override;
+    std::string title() const override { return "Smart Scan"; }
+
+private:
+    static constexpr size_t kBars = 224;
+    NavigationView& nav_;
+    RxRadioState radio_state_{ ReceiverModel::Mode::SpectrumAnalysis };
+    spec_an::Sweep sweep_{};
+
+    ProSubBar header_;
+    ProCard btn_band_;
+    ProCard btn_bg_;
+    ProCard btn_listen_;
+    ProFooterHint footer_;
+
+    size_t band_idx_{ 0 };
+    bool bg_valid_{ false };
+    bool bg_capture_req_{ false };
+    std::array<uint8_t, kBars> cur_pwr_{};
+    std::array<uint8_t, kBars> bg_pwr_{};
+    FrequencyHz peak_freq_{ 433'920'000 };
+    int16_t peak_delta_db_{ 0 };
+    uint16_t peak_bar_{ 112 };
+
+    void start_band();
+    void on_slice(const SpecAnSliceMessage& message);
+
+    MessageHandlerRegistration msg_captured_{
+        Message::ID::SpecAnCaptured,
+        [this](const Message* const p) {
+            this->sweep_.on_captured(*reinterpret_cast<const SpecAnCapturedMessage*>(p));
+        }
+    };
+
+    MessageHandlerRegistration msg_slice_{
+        Message::ID::SpecAnSlice,
+        [this](const Message* const p) {
+            this->on_slice(*reinterpret_cast<const SpecAnSliceMessage*>(p));
+        }
+    };
+
+    MessageHandlerRegistration msg_frame_{
+        Message::ID::DisplayFrameSync,
+        [this](const Message* const) {
+            this->sweep_.on_frame();
+        }
+    };
 };
 
 }  // namespace ui::pro

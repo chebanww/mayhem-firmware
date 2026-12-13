@@ -1,5 +1,7 @@
 #pragma once
 
+#include "file.hpp"
+#include "pro_theme.hpp"
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -23,11 +25,58 @@ struct ProState {
     bool expert_mode{ false };
     RegionId region{ RegionId::RU_EU };
     AntennaType active_antenna{ AntennaType::Telescopic };
+    bool loaded{ false };
 };
 
 inline ProState& state() {
     static ProState s{};
     return s;
+}
+
+struct ProConfigDisk {
+    uint32_t magic;
+    uint8_t version;
+    uint8_t theme_id;
+    uint8_t expert_mode;
+    uint8_t region;
+    uint8_t active_antenna;
+    uint8_t reserved[3];
+};
+
+inline void load_state_from_sd() {
+    auto& s = state();
+    if (s.loaded) return;
+    s.loaded = true;
+
+    File f;
+    auto err = f.open(u"SETTINGS/pro_ui.cfg", true, false);
+    if (err.is_valid()) return;
+
+    ProConfigDisk cfg{};
+    auto res = f.read(&cfg, sizeof(cfg));
+    if (res.is_ok() && res.value() == sizeof(cfg) && cfg.magic == 0x50524F31u && cfg.version == 1) {
+        active_theme_id = (cfg.theme_id == 1) ? ThemeId::StreetLight : ThemeId::NightRadar;
+        s.expert_mode = (cfg.expert_mode != 0);
+        s.region = (cfg.region == 1) ? RegionId::US_FCC : RegionId::RU_EU;
+        s.active_antenna = static_cast<AntennaType>(cfg.active_antenna % 4);
+    }
+}
+
+inline void save_state_to_sd() {
+    ensure_directory(u"SETTINGS");
+    File f;
+    auto err = f.create(u"SETTINGS/pro_ui.cfg");
+    if (err.is_valid()) return;
+
+    const auto& s = state();
+    ProConfigDisk cfg{};
+    cfg.magic = 0x50524F31u;
+    cfg.version = 1;
+    cfg.theme_id = static_cast<uint8_t>(active_theme_id);
+    cfg.expert_mode = s.expert_mode ? 1 : 0;
+    cfg.region = static_cast<uint8_t>(s.region);
+    cfg.active_antenna = static_cast<uint8_t>(s.active_antenna);
+    f.write(&cfg, sizeof(cfg));
 }
 
 inline const char* antenna_name(AntennaType t) {
@@ -53,7 +102,6 @@ inline const char* tx_zone_label(TxZone z) {
     return "CAUTION";
 }
 
-// Quarter-wave monopole length in millimeters: L_mm = 71250 / f_MHz
 inline uint32_t quarter_wave_mm(FrequencyHz f) {
     if (f < 1'000'000) return 0;
     return static_cast<uint32_t>(71'250'000'000ULL / static_cast<uint64_t>(f));

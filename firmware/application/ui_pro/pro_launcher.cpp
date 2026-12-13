@@ -1,6 +1,11 @@
 #include "pro_launcher.hpp"
 #include "ui_settings.hpp"
 #include "ui_external_items_menu_loader.hpp"
+#include "portapack.hpp"
+#include "baseband_api.hpp"
+#include "radio.hpp"
+#include "analog_audio_app.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -8,7 +13,6 @@ namespace ui::pro {
 
 namespace {
 
-// Universal launcher: tries internal NavigationView::appList first, then SD .ppma external app
 bool launch_by_id(NavigationView& nav, const char* id_or_ext) {
     if (id_or_ext == nullptr) return false;
 
@@ -31,7 +35,7 @@ struct RxEntry {
     const char* title;
     const char* sub;
     const char* badge;
-    const char* app_id;   // matches appList id or .ppma call name, or "@all_rx"
+    const char* app_id;
     uint8_t category;
     bool expert_only;
     FrequencyHz hint_freq;
@@ -41,7 +45,7 @@ struct TxEntry {
     const char* title;
     const char* sub;
     const char* badge;
-    const char* app_id;   // matches appList id or .ppma call name, or "@all_tx"
+    const char* app_id;
     uint8_t category;
     bool expert_only;
     FrequencyHz hint_freq;
@@ -51,19 +55,19 @@ struct TxEntry {
 constexpr const char* kRxTabs[] = { "Top", "Spec", "Voice", "Sens", "Net" };
 constexpr const char* kTxTabs[] = { "Remotes", "Voice", "Beacons", "Expert" };
 
-constexpr std::array<RxEntry, 21> kRxCatalog = {{
+constexpr std::array<RxEntry, 22> kRxCatalog = {{
     // Tab 0: Top
+    { "Smart Scan",    "Auto-peak & BG subtract", "PRO",  "@smart_scan",  0, false,   433'920'000 },
     { "Looking Glass", "Wide spectrum & peaks",   "SPEC", "lookingglass", 0, false,   433'920'000 },
     { "Audio Listen",  "FM, PMR, LPD, Aviation",  "RX",   "audio",        0, false,   100'000'000 },
     { "Planes ADS-B",  "1090MHz live aircraft",   "1090", "adsbrx",       0, false, 1'090'000'000 },
-    { "Weather 433",   "Temp & humidity sensors", "433",  "weather",      0, false,   433'920'000 },
     { "All RX & SD",   "Full Mayhem RX grid",     "ALL",  "@all_rx",      0, false,   433'920'000 },
     // Tab 1: Spectrum
+    { "Smart Scan",    "BG cal + 1-tap listen",   "PRO",  "@smart_scan",  1, false,   433'920'000 },
     { "Looking Glass", "Wide waterfall analyzer", "SPEC", "lookingglass", 1, false,   433'920'000 },
     { "Search Peak",   "Auto-find nearby signal", "FIND", "search",       1, false,   433'920'000 },
     { "Recon Scanner", "Frequency list scanner",  "SCAN", "recon",        1, false,   446'006'250 },
     { "Capture IQ",    "Record raw signal to SD", "REC",  "capture",      1, false,   433'920'000 },
-    { "ProtoView",     "Auto-decode Sub-GHz",     "DEC",  "protoview",    1, true,    433'920'000 },
     // Tab 2: Voice
     { "Audio (FM/AM)", "FM, Aviation, LPD/PMR",   "WFM",  "audio",        2, false,   100'000'000 },
     { "Walkie / PMR",  "446 MHz NFM channels",    "NFM",  "audio",        2, false,   446'006'250 },
@@ -74,31 +78,32 @@ constexpr std::array<RxEntry, 21> kRxCatalog = {{
     { "Ships AIS",     "162MHz marine vessels",   "162",  "aisrx",        3, false,   161'975'000 },
     { "Weather 433",   "Outdoor thermo sensors",  "433",  "weather",      3, false,   433'920'000 },
     { "SubGhzD",       "Keyfobs & car sensors",   "SUB",  "subghzd",      3, false,   433'920'000 },
-    { "Radiosonde",    "403MHz weather balloons", "403",  "radiosonde",   3, true,    403'000'000 },
+    { "ProtoView",     "Auto-decode Sub-GHz",     "DEC",  "protoview",    3, true,    433'920'000 },
     // Tab 4: Net / Data
     { "Pagers POCSAG", "Text pager decoder",      "TXT",  "pocsag",       4, false,   152'000'000 },
-    { "BLE & APRS",    "Bluetooth LE scanner",    "BLE",  "blerx",        4, false, 2'440'000'000 },
+    { "BLE Scanner",   "Bluetooth LE devices",    "BLE",  "blerx",        4, false, 2'440'000'000 },
+    { "APRS Packet",   "144.8 MHz ham beacons",   "APRS", "aprsrx",       4, false,   144'800'000 },
 }};
 
 constexpr std::array<TxEntry, 14> kTxCatalog = {{
     // Tab 0: Remotes
-    { "Replay Capture", "Send saved IQ from SD",   "SD",   "replay",    0, false,   433'920'000, TxZone::Green  },
-    { "Flipper TX",     "Send .sub keyfob files",  "SUB",  "flippertx", 0, false,   433'920'000, TxZone::Green  },
-    { "OOK Encoders",   "Standard 433/315 codes",  "OOK",  "ooktx",     0, false,   433'920'000, TxZone::Green  },
-    { "All TX & SD",    "Full Mayhem TX grid",     "ALL",  "@all_tx",   0, false,   433'920'000, TxZone::Yellow },
+    { "Replay Capture", "Send saved IQ from SD",   "SD",   "replay",     0, false,   433'920'000, TxZone::Green  },
+    { "Flipper TX",     "Send .sub keyfob files",  "SUB",  "flippertx",  0, false,   433'920'000, TxZone::Green  },
+    { "OOK Encoders",   "Standard 433/315 codes",  "OOK",  "ooktx",      0, false,   433'920'000, TxZone::Green  },
+    { "All TX & SD",    "Full Mayhem TX grid",     "ALL",  "@all_tx",    0, false,   433'920'000, TxZone::Yellow },
     // Tab 1: Voice / FM
-    { "Mic TX (Walkie)","Voice PTT transmission",  "PTT",  "microphone",1, false,   446'006'250, TxZone::Green  },
-    { "Soundboard",     "Play .WAV clips on air",  "WAV",  "soundboard",1, false,   446'006'250, TxZone::Green  },
-    { "FM RDS Text",    "FM radio station label",  "RDS",  "rdstx",     1, false,    88'500'000, TxZone::Yellow },
-    { "All Voice TX",   "Open stock TX menu",      "ALL",  "@all_tx",   1, false,   446'006'250, TxZone::Yellow },
+    { "Mic TX (Walkie)","Voice PTT transmission",  "PTT",  "microphone", 1, false,   446'006'250, TxZone::Green  },
+    { "Soundboard",     "Play .WAV clips on air",  "WAV",  "soundboard", 1, false,   446'006'250, TxZone::Green  },
+    { "FM RDS Text",    "FM radio station label",  "RDS",  "rdstx",      1, false,    88'500'000, TxZone::Yellow },
+    { "All Voice TX",   "Open stock TX menu",      "ALL",  "@all_tx",    1, false,   446'006'250, TxZone::Yellow },
     // Tab 2: Beacons
-    { "Morse Beacon",   "Safe CW learning TX",     "CW",   "morse",     2, false,   433'920'000, TxZone::Green  },
-    { "SSTV Picture",   "Send image over radio",   "IMG",  "sstv",      2, false,   433'920'000, TxZone::Green  },
-    { "TouchTunes",     "433 MHz jukebox codes",   "433",  "touchtune", 2, false,   433'920'000, TxZone::Green  },
-    // Tab 3: Expert TX (hidden in Novice mode)
-    { "BLE Spam / TX",  "2.4GHz BLE transmitter",  "EXP",  "bletx",     3, true,  2'440'000'000, TxZone::Yellow },
-    { "SigGen",         "RF tone/sweep generator", "LAB",  "siggen",    3, true,    433'920'000, TxZone::Yellow },
-    { "All Expert TX",  "Stock TX + SD .ppma",     "ALL",  "@all_tx",   3, true,    433'920'000, TxZone::Red    },
+    { "Morse Beacon",   "Safe CW learning TX",     "CW",   "morse_tx",   2, false,   433'920'000, TxZone::Green  },
+    { "SSTV Picture",   "Send image over radio",   "IMG",  "sstvtx",     2, false,   433'920'000, TxZone::Green  },
+    { "TouchTunes",     "433 MHz jukebox codes",   "433",  "touchtune",  2, false,   433'920'000, TxZone::Green  },
+    // Tab 3: Expert TX
+    { "BLE TX",         "2.4GHz BLE transmitter",  "EXP",  "bletx",      3, true,  2'440'000'000, TxZone::Yellow },
+    { "SigGen",         "RF tone/sweep generator", "LAB",  "siggen",     3, true,    433'920'000, TxZone::Yellow },
+    { "All Expert TX",  "Stock TX + SD .ppma",     "ALL",  "@all_tx",    3, true,    433'920'000, TxZone::Red    },
 }};
 
 struct AntPreset {
@@ -117,6 +122,23 @@ constexpr std::array<AntPreset, 8> kAntPresets = {{
     { "WiFi / BLE (2.4 GHz)",2'440'000'000 },
 }};
 
+struct ScanBand {
+    const char* name;
+    uint64_t start;
+    uint64_t span;
+};
+
+constexpr std::array<ScanBand, 8> kScanBands = {{
+    { "433 ISM",  430'000'000ULL,  10'000'000ULL },
+    { "PMR/LPD",  433'000'000ULL,  14'000'000ULL },
+    { "868 ISM",  863'000'000ULL,   8'000'000ULL },
+    { "FM Radio",  88'000'000ULL,  20'000'000ULL },
+    { "Airband",  118'000'000ULL,  19'000'000ULL },
+    { "2m Ham",   144'000'000ULL,   4'000'000ULL },
+    { "ADS-B",  1'085'000'000ULL,  10'000'000ULL },
+    { "2.4G ISM",2'400'000'000ULL, 80'000'000ULL },
+}};
+
 }  // namespace
 
 // ============================================================================
@@ -127,32 +149,35 @@ ProLauncherView::ProLauncherView(NavigationView& nav)
     : nav_(nav),
       card_rx_({ 8, 28, 108, 72 }, "Receive", "RX & Scan", AccentKind::Rx),
       card_tx_({ 124, 28, 108, 72 }, "Transmit", "TX + Guard", AccentKind::Warn),
-      card_antenna_({ 8, 108, 108, 72 }, "Antennas", "Length aid", AccentKind::Ok),
+      card_tools_({ 8, 108, 108, 72 }, "Tools", "Games & Ant", AccentKind::Ok),
       card_system_({ 124, 108, 108, 72 }, "System", "Theme & All", AccentKind::Muted),
       card_mode_({ 8, 188, 224, 42 }, "Mode: Novice", "Safe TX Guard active", AccentKind::Ok),
       footer_(272, "Wheel: Move | Push: Open") {
+    load_state_from_sd();
+
     add_children({
         &card_rx_,
         &card_tx_,
-        &card_antenna_,
+        &card_tools_,
         &card_system_,
         &card_mode_,
         &footer_,
     });
 
     auto enc = [this](EncoderEvent d) { return on_encoder(d); };
-    card_rx_.on_encoder_cb      = enc;
-    card_tx_.on_encoder_cb      = enc;
-    card_antenna_.on_encoder_cb = enc;
-    card_system_.on_encoder_cb  = enc;
-    card_mode_.on_encoder_cb    = enc;
+    card_rx_.on_encoder_cb     = enc;
+    card_tx_.on_encoder_cb     = enc;
+    card_tools_.on_encoder_cb  = enc;
+    card_system_.on_encoder_cb = enc;
+    card_mode_.on_encoder_cb   = enc;
 
-    card_rx_.on_select      = [this]() { nav_.push<ProRxMenuView>(); };
-    card_tx_.on_select      = [this]() { nav_.push<ProTxMenuView>(); };
-    card_antenna_.on_select = [this]() { nav_.push<ProAntennaView>(); };
-    card_system_.on_select  = [this]() { nav_.push<ProSystemView>(); };
-    card_mode_.on_select    = [this]() {
+    card_rx_.on_select     = [this]() { nav_.push<ProRxMenuView>(); };
+    card_tx_.on_select     = [this]() { nav_.push<ProTxMenuView>(); };
+    card_tools_.on_select  = [this]() { nav_.push<ProToolsView>(); };
+    card_system_.on_select = [this]() { nav_.push<ProSystemView>(); };
+    card_mode_.on_select   = [this]() {
         state().expert_mode = !state().expert_mode;
+        save_state_to_sd();
         refresh_labels();
     };
 
@@ -173,7 +198,7 @@ void ProLauncherView::focus() {
 }
 
 bool ProLauncherView::on_encoder(const EncoderEvent delta) {
-    Widget* const items[] = { &card_rx_, &card_tx_, &card_antenna_, &card_system_, &card_mode_ };
+    Widget* const items[] = { &card_rx_, &card_tx_, &card_tools_, &card_system_, &card_mode_ };
     return cycle_focus_encoder(items, 5, delta);
 }
 
@@ -183,19 +208,17 @@ void ProLauncherView::paint(Painter& p) {
     const Coord y0 = sr.top();
     p.fill_rectangle(sr, pal.bg);
 
-    // Compact title strip at local y=0..22
     p.fill_rectangle({ 0, y0, 240, 22 }, pal.card);
     draw_hline(p, 0, static_cast<Coord>(y0 + 21), 240, pal.accent_rx);
     p.draw_string({ 10, static_cast<Coord>(y0 + 3) }, { font::fixed_8x16, pal.card, pal.text_main }, "PRO LAUNCHER");
     p.draw_string({ 192, static_cast<Coord>(y0 + 7) }, { font::fixed_5x8, pal.card, pal.accent_rx },
                   state().expert_mode ? "EXPERT" : "NOVICE");
 
-    // Active antenna summary above footer (local y=238..264)
     char ant_line[40]{};
     std::snprintf(ant_line, sizeof(ant_line), "Kit: %s", antenna_name(state().active_antenna));
     p.draw_string({ 10, static_cast<Coord>(y0 + 238) }, { font::fixed_5x8, pal.bg, pal.text_muted }, ant_line);
     p.draw_string({ 10, static_cast<Coord>(y0 + 252) }, { font::fixed_5x8, pal.bg, pal.accent_rx },
-                  "HackRF Pro 4MB | Tap bottom bar to search");
+                  "HackRF Pro 4MB | Saved on SD");
 }
 
 // ============================================================================
@@ -245,7 +268,6 @@ void ProRxMenuView::paint(Painter& p) {
 }
 
 bool ProRxMenuView::on_key(const KeyEvent key) {
-    // Left pops back ONLY when focus is on list cards (not on horizontal tabs)
     if (key == KeyEvent::Left && !tabs_.has_focus()) {
         nav_.pop();
         return true;
@@ -273,9 +295,14 @@ void ProRxMenuView::rebuild_list() {
             const FrequencyHz f = e.hint_freq;
             rows_[row].on_select = [this, id, f]() {
                 header_.set_frequency(f);
-                if (std::strcmp(id, "@all_rx") == 0) {
+                if (std::strcmp(id, "@smart_scan") == 0) {
+                    nav_.push<ProSmartScanView>();
+                } else if (std::strcmp(id, "@all_rx") == 0) {
                     nav_.push<ReceiversMenuView>();
                 } else {
+                    if (std::strcmp(id, "audio") == 0 && f > 0) {
+                        portapack::receiver_model.set_target_frequency(f);
+                    }
                     launch_by_id(nav_, id);
                 }
             };
@@ -386,6 +413,7 @@ void ProTxMenuView::rebuild_list() {
         rows_[0].set_accent(AccentKind::Muted);
         rows_[0].on_select = [this]() {
             state().expert_mode = true;
+            save_state_to_sd();
             rebuild_list();
             rows_[0].focus();
         };
@@ -399,7 +427,7 @@ void ProTxMenuView::rebuild_list() {
 }
 
 // ============================================================================
-// ProTxPrepView (240x304) — Pre-flight TX Guard & Antenna Checklist
+// ProTxPrepView (240x304)
 // ============================================================================
 
 ProTxPrepView::ProTxPrepView(NavigationView& nav,
@@ -484,7 +512,61 @@ void ProTxPrepView::paint(Painter& p) {
 }
 
 // ============================================================================
-// ProAntennaView (240x304) — Visual 10..70cm Telescope Advisor
+// ProToolsView (240x304) — Antennas, Games, Utilities, Transceivers, Files
+// ============================================================================
+
+ProToolsView::ProToolsView(NavigationView& nav)
+    : nav_(nav),
+      header_("Tools & Games", 0, AccentKind::Ok),
+      card_antenna_({ 8,  28, 224, 46 }, "Antenna Guide", "10-70cm telescope scale", AccentKind::Ok),
+      card_games_({ 8,  80, 224, 46 }, "Games (All)", "Snake, Tetris, Doom, SD", AccentKind::Rx),
+      card_utils_({ 8, 132, 224, 46 }, "Utilities (All)", "Flash, FreqMan, Debug", AccentKind::Warn),
+      card_trx_({ 8, 184, 224, 46 }, "Transceivers", "Mic, Chat, Morse Radio", AccentKind::Rx),
+      card_files_({ 8, 236, 224, 46 }, "File Manager", "Browse microSD card", AccentKind::Muted),
+      footer_(288, "Wheel: Move | Push: Open | < Back") {
+    add_children({ &header_, &card_antenna_, &card_games_, &card_utils_, &card_trx_, &card_files_, &footer_ });
+
+    auto enc = [this](EncoderEvent d) { return on_encoder(d); };
+    header_.on_encoder_cb       = enc;
+    card_antenna_.on_encoder_cb = enc;
+    card_games_.on_encoder_cb   = enc;
+    card_utils_.on_encoder_cb   = enc;
+    card_trx_.on_encoder_cb     = enc;
+    card_files_.on_encoder_cb   = enc;
+
+    header_.on_back         = [this]() { nav_.pop(); };
+    card_antenna_.on_select = [this]() { nav_.push<ProAntennaView>(); };
+    card_games_.on_select   = [this]() { nav_.push<GamesMenuView>(); };
+    card_utils_.on_select   = [this]() { nav_.push<UtilitiesMenuView>(); };
+    card_trx_.on_select     = [this]() { nav_.push<TransceiversMenuView>(); };
+    card_files_.on_select   = [this]() { launch_by_id(nav_, "filemanager"); };
+}
+
+void ProToolsView::focus() {
+    card_antenna_.focus();
+}
+
+void ProToolsView::paint(Painter& p) {
+    p.fill_rectangle(screen_rect(), palette().bg);
+}
+
+bool ProToolsView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left) {
+        nav_.pop();
+        return true;
+    }
+    return false;
+}
+
+bool ProToolsView::on_encoder(const EncoderEvent delta) {
+    Widget* const items[] = {
+        &header_, &card_antenna_, &card_games_, &card_utils_, &card_trx_, &card_files_
+    };
+    return cycle_focus_encoder(items, 6, delta);
+}
+
+// ============================================================================
+// ProAntennaView (240x304)
 // ============================================================================
 
 ProAntennaView::ProAntennaView(NavigationView& nav)
@@ -503,6 +585,7 @@ ProAntennaView::ProAntennaView(NavigationView& nav)
     card_kit_.on_select = [this]() {
         auto& a = state().active_antenna;
         a = static_cast<AntennaType>((static_cast<uint8_t>(a) + 1) % 4);
+        save_state_to_sd();
         card_kit_.set_subtitle(antenna_name(a));
         set_dirty();
     };
@@ -548,7 +631,6 @@ void ProAntennaView::paint(Painter& p) {
     format_antenna_advice(pr.freq_hz, state().active_antenna, advice, sizeof(advice));
     p.draw_string({ 16, static_cast<Coord>(y0 + 74) }, { font::fixed_5x8, pal.card, pal.accent_warn }, advice);
 
-    // Telescope rod scale (local y=102..224)
     draw_rounded_card(p, { 8, static_cast<Coord>(y0 + 102), 224, 122 }, pal.card, pal.border);
     p.draw_string({ 16, static_cast<Coord>(y0 + 112) }, { font::fixed_5x8, pal.card, pal.text_muted },
                   "Telescope scale (10..70 cm)");
@@ -594,14 +676,17 @@ ProSystemView::ProSystemView(NavigationView& nav)
     header_.on_back = [this]() { nav_.pop(); };
     card_theme_.on_select = [this]() {
         toggle_theme();
+        save_state_to_sd();
         refresh_labels();
     };
     card_mode_.on_select = [this]() {
         state().expert_mode = !state().expert_mode;
+        save_state_to_sd();
         refresh_labels();
     };
     card_region_.on_select = [this]() {
         state().region = (state().region == RegionId::RU_EU) ? RegionId::US_FCC : RegionId::RU_EU;
+        save_state_to_sd();
         refresh_labels();
     };
     card_classic_.on_select = [this]() { nav_.push<SystemMenuView>(); };
@@ -639,6 +724,174 @@ void ProSystemView::refresh_labels() {
     card_mode_.set_subtitle(state().expert_mode ? "Expert (All apps unlocked)" : "Novice (TX Guard ON)");
     card_region_.set_subtitle(region_name(state().region));
     set_dirty();
+}
+
+// ============================================================================
+// ProSmartScanView (240x304) — Live Spectrum + BG Subtraction + 1-Tap Listen
+// ============================================================================
+
+ProSmartScanView::ProSmartScanView(NavigationView& nav)
+    : nav_(nav),
+      header_("Smart Scan", 433'920'000, AccentKind::Rx),
+      btn_band_({ 8,   196, 72, 42 }, "Band",   "433 ISM", AccentKind::Rx),
+      btn_bg_({ 84,   196, 72, 42 }, "BG Cal",  "Noise 0", AccentKind::Warn),
+      btn_listen_({ 160, 196, 72, 42 }, "Listen", "Audio",   AccentKind::Ok),
+      footer_(288, "Wheel: Move | BG Cal: Sub noise") {
+    add_children({ &header_, &btn_band_, &btn_bg_, &btn_listen_, &footer_ });
+
+    auto enc = [this](EncoderEvent d) { return on_encoder(d); };
+    header_.on_encoder_cb     = enc;
+    btn_band_.on_encoder_cb   = enc;
+    btn_bg_.on_encoder_cb     = enc;
+    btn_listen_.on_encoder_cb = enc;
+
+    header_.on_back = [this]() { nav_.pop(); };
+
+    btn_band_.on_select = [this]() {
+        band_idx_ = (band_idx_ + 1) % kScanBands.size();
+        bg_valid_ = false;
+        bg_capture_req_ = false;
+        btn_bg_.set_subtitle("Noise 0");
+        start_band();
+    };
+
+    btn_bg_.on_select = [this]() {
+        if (bg_valid_) {
+            bg_valid_ = false;
+            btn_bg_.set_subtitle("Noise 0");
+            set_dirty();
+        } else {
+            bg_capture_req_ = true;
+            btn_bg_.set_subtitle("Cal...");
+        }
+    };
+
+    btn_listen_.on_select = [this]() {
+        sweep_.stop();
+        radio::set_fast_retune(false);
+        portapack::receiver_model.set_target_frequency(peak_freq_);
+        auto settings = portapack::receiver_model.settings();
+        settings.frequency_step = 25'000;
+        nav_.replace<AnalogAudioView>(settings);
+    };
+
+    baseband::run_image(portapack::spi_flash::image_tag_wideband_spectrum);
+    radio::set_fast_retune(true);
+    portapack::receiver_model.set_squelch_level(0);
+    portapack::receiver_model.enable();
+    start_band();
+}
+
+ProSmartScanView::~ProSmartScanView() {
+    sweep_.stop();
+    radio::set_fast_retune(false);
+    portapack::receiver_model.set_sampling_rate(3'072'000);
+    portapack::receiver_model.disable();
+    baseband::shutdown();
+}
+
+void ProSmartScanView::focus() {
+    btn_listen_.focus();
+}
+
+bool ProSmartScanView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left) {
+        nav_.pop();
+        return true;
+    }
+    return false;
+}
+
+bool ProSmartScanView::on_encoder(const EncoderEvent delta) {
+    Widget* const items[] = { &header_, &btn_band_, &btn_bg_, &btn_listen_ };
+    return cycle_focus_encoder(items, 4, delta);
+}
+
+void ProSmartScanView::start_band() {
+    const auto& b = kScanBands[band_idx_];
+    btn_band_.set_subtitle(b.name);
+    peak_freq_ = static_cast<FrequencyHz>(b.start + b.span / 2);
+    header_.set_frequency(peak_freq_);
+
+    spec_an::Sweep::Params params{};
+    params.start = b.start;
+    params.span = b.span;
+    params.points = static_cast<uint16_t>(kBars);
+    params.continuous = true;
+    params.frame_paced = true;
+    sweep_.start(params);
+    set_dirty();
+}
+
+void ProSmartScanView::on_slice(const SpecAnSliceMessage& message) {
+    const int16_t* pts = sweep_.accept(message);
+    if (pts == nullptr) return;
+
+    int best_val = -1000;
+    uint16_t best_i = 0;
+
+    for (size_t i = 0; i < kBars; ++i) {
+        const uint8_t p = sweep_.power(pts[i]);
+        cur_pwr_[i] = p;
+        const int val = bg_valid_ ? std::max(0, static_cast<int>(p) - static_cast<int>(bg_pwr_[i])) : static_cast<int>(p);
+        if (val > best_val) {
+            best_val = val;
+            best_i = static_cast<uint16_t>(i);
+        }
+    }
+
+    if (bg_capture_req_ && sweep_.sweep_complete()) {
+        bg_pwr_ = cur_pwr_;
+        bg_valid_ = true;
+        bg_capture_req_ = false;
+        btn_bg_.set_subtitle("BG ON");
+    }
+
+    if (sweep_.sweep_complete()) {
+        peak_bar_ = best_i;
+        peak_freq_ = static_cast<FrequencyHz>(sweep_.point_freq(best_i));
+        peak_delta_db_ = static_cast<int16_t>(best_val / 5);
+        header_.set_frequency(peak_freq_);
+        set_dirty();
+    }
+}
+
+void ProSmartScanView::paint(Painter& p) {
+    const auto& pal = palette();
+    const Rect sr = screen_rect();
+    const Coord y0 = sr.top();
+    p.fill_rectangle(sr, pal.bg);
+
+    // Spectrum plot card (local y=24..148)
+    draw_rounded_card(p, { 8, static_cast<Coord>(y0 + 24), 224, 124 }, pal.card, pal.border);
+    const Coord base_y = static_cast<Coord>(y0 + 144);
+    for (size_t i = 0; i < kBars; ++i) {
+        const int raw = bg_valid_
+            ? std::max(0, static_cast<int>(cur_pwr_[i]) - static_cast<int>(bg_pwr_[i]))
+            : static_cast<int>(cur_pwr_[i]);
+        const int h = std::clamp((raw * 110) / 255, 0, 110);
+        if (h > 0) {
+            const Color c = (i == peak_bar_) ? pal.accent_warn : pal.accent_rx;
+            p.fill_rectangle({ static_cast<Coord>(8 + i), static_cast<Coord>(base_y - h), 1, static_cast<Dim>(h) }, c);
+        }
+    }
+    // Peak vertical marker
+    draw_vline(p, static_cast<Coord>(8 + peak_bar_), static_cast<Coord>(y0 + 28), 116, pal.accent_warn);
+
+    // Peak telemetry card (local y=152..190)
+    draw_rounded_card(p, { 8, static_cast<Coord>(y0 + 152), 224, 38 }, pal.card, pal.accent_rx);
+    const uint32_t mhz = static_cast<uint32_t>(peak_freq_ / 1'000'000);
+    const uint32_t khz = static_cast<uint32_t>((peak_freq_ % 1'000'000) / 1'000);
+    char freq_buf[36]{};
+    std::snprintf(freq_buf, sizeof(freq_buf), "Peak: %lu.%03lu MHz", mhz, khz);
+    p.draw_string({ 16, static_cast<Coord>(y0 + 157) }, { font::fixed_8x16, pal.card, pal.text_main }, freq_buf);
+
+    char info_buf[42]{};
+    std::snprintf(info_buf, sizeof(info_buf), "%s +%ddB | %s",
+                  bg_valid_ ? "BG-SUB" : "LIVE",
+                  static_cast<int>(peak_delta_db_),
+                  kScanBands[band_idx_].name);
+    p.draw_string({ 16, static_cast<Coord>(y0 + 176) }, { font::fixed_5x8, pal.card, pal.accent_warn }, info_buf);
 }
 
 }  // namespace ui::pro

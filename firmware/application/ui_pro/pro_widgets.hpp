@@ -36,7 +36,6 @@ inline void draw_rounded_card(Painter& p, Rect r, Color fill, Color border) {
     draw_vline(p, static_cast<Coord>(x + w - 1), static_cast<Coord>(y + 1), static_cast<Dim>(h - 2), border);
 }
 
-// Move focus across visible widgets when rotating the encoder
 inline bool cycle_focus_encoder(Widget* const* items, size_t count, EncoderEvent delta) {
     if (delta == 0 || count == 0) return false;
     int cur = -1;
@@ -81,7 +80,6 @@ inline Color accent_color(AccentKind kind) {
     return pal.accent_rx;
 }
 
-// Compact 20px sub-bar inside pushed views (240x304): explicit "< Back" button + antenna hint
 class ProSubBar : public Widget {
 public:
     std::function<void()> on_back{};
@@ -112,7 +110,6 @@ public:
         p.fill_rectangle(r, pal.card);
         draw_hline(p, r.left(), static_cast<Coord>(r.bottom() - 1), r.width(), acc);
 
-        // Explicit "< Back" pill reachable by encoder or touch
         const Color bbg = has_focus() ? acc : pal.bg;
         const Color bfg = has_focus() ? pal.bg : pal.text_main;
         p.fill_rectangle({ static_cast<Coord>(r.left() + 4), static_cast<Coord>(r.top() + 2), 42, 15 }, bbg);
@@ -166,7 +163,6 @@ private:
     AccentKind accent_;
 };
 
-// Encoder-first interactive card (theme-reactive on every paint)
 class ProCard : public Widget {
 public:
     std::function<void()> on_select{};
@@ -252,7 +248,6 @@ private:
     AccentKind accent_;
 };
 
-// Horizontal tab bar (Left/Right, Encoder, or Touch switches category)
 class ProTabBar : public Widget {
 public:
     static constexpr size_t kMaxTabs = 5;
@@ -346,7 +341,6 @@ private:
     AccentKind accent_;
 };
 
-// Footer bar placed cleanly inside parent bounds (y=288 on pushed 304px views, y=272 on 288px home)
 class ProFooterHint : public Widget {
 public:
     ProFooterHint(Coord y_pos, std::string_view text)
