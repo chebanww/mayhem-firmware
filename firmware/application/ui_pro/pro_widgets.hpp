@@ -1,0 +1,315 @@
+#pragma once
+
+#include "ui_widget.hpp"
+#include "ui_painter.hpp"
+#include "ui_font_fixed_5x8.hpp"
+#include "ui_font_fixed_8x16.hpp"
+#include "pro_theme.hpp"
+#include "pro_band_db.hpp"
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <string_view>
+
+namespace ui::pro {
+
+inline void draw_hline(Painter& p, Coord x, Coord y, Dim w, Color c) {
+    if (w > 0) p.fill_rectangle({ x, y, w, 1 }, c);
+}
+
+inline void draw_vline(Painter& p, Coord x, Coord y, Dim h, Color c) {
+    if (h > 0) p.fill_rectangle({ x, y, 1, h }, c);
+}
+
+inline void draw_rounded_card(Painter& p, Rect r, Color fill, Color border) {
+    if (r.width() < 4 || r.height() < 4) return;
+    const Coord x = r.left();
+    const Coord y = r.top();
+    const Dim w = r.width();
+    const Dim h = r.height();
+    p.fill_rectangle({ static_cast<Coord>(x + 1), static_cast<Coord>(y + 1),
+                       static_cast<Dim>(w - 2), static_cast<Dim>(h - 2) }, fill);
+    draw_hline(p, static_cast<Coord>(x + 1), y, static_cast<Dim>(w - 2), border);
+    draw_hline(p, static_cast<Coord>(x + 1), static_cast<Coord>(y + h - 1), static_cast<Dim>(w - 2), border);
+    draw_vline(p, x, static_cast<Coord>(y + 1), static_cast<Dim>(h - 2), border);
+    draw_vline(p, static_cast<Coord>(x + w - 1), static_cast<Coord>(y + 1), static_cast<Dim>(h - 2), border);
+}
+
+enum class AccentKind : uint8_t { Rx = 0, Ok = 1, Warn = 2, Tx = 3, Muted = 4 };
+
+inline Color accent_color(AccentKind kind) {
+    const auto& pal = palette();
+    switch (kind) {
+        case AccentKind::Rx:    return pal.accent_rx;
+        case AccentKind::Ok:    return pal.accent_ok;
+        case AccentKind::Warn:  return pal.accent_warn;
+        case AccentKind::Tx:    return pal.accent_tx;
+        case AccentKind::Muted: return pal.text_muted;
+    }
+    return pal.accent_rx;
+}
+
+// Compact 20px sub-bar inside pushed views (240x304): explicit "< Back" button + antenna hint
+class ProSubBar : public Widget {
+public:
+    std::function<void()> on_back{};
+
+    ProSubBar(std::string_view label, FrequencyHz freq_hz = 0, AccentKind accent = AccentKind::Rx)
+        : Widget({ 0, 0, 240, 20 }),
+          label_(label),
+          freq_hz_(freq_hz),
+          accent_(accent) {
+        set_focusable(true);
+    }
+
+    ProSubBar(const ProSubBar&) = delete;
+    ProSubBar& operator=(const ProSubBar&) = delete;
+
+    void set_frequency(FrequencyHz f) {
+        if (freq_hz_ != f) {
+            freq_hz_ = f;
+            set_dirty();
+        }
+    }
+
+    void paint(Painter& p) override {
+        const auto& pal = palette();
+        const Rect r = screen_rect();
+        const Color acc = accent_color(accent_);
+        p.fill_rectangle(r, pal.card);
+        draw_hline(p, r.left(), static_cast<Coord>(r.bottom() - 1), r.width(), acc);
+
+        // Explicit "< Back" pill reachable by encoder or touch
+        const Color bbg = has_focus() ? acc : pal.bg;
+        const Color bfg = has_focus() ? pal.bg : pal.text_main;
+        p.fill_rectangle({ static_cast<Coord>(r.left() + 4), static_cast<Coord>(r.top() + 2), 42, 15 }, bbg);
+        p.draw_string({ static_cast<Coord>(r.left() + 8), static_cast<Coord>(r.top() + 5) },
+                      { font::fixed_5x8, bbg, bfg }, "< Back");
+
+        p.draw_string({ static_cast<Coord>(r.left() + 52), static_cast<Coord>(r.top() + 5) },
+                      { font::fixed_5x8, pal.card, pal.text_main }, label_);
+
+        if (freq_hz_ > 0) {
+            char right[16]{};
+            format_antenna_hint(freq_hz_, right, sizeof(right));
+            const Coord rx = static_cast<Coord>(r.right() - static_cast<int>(std::strlen(right) * 5) - 6);
+            p.draw_string({ rx, static_cast<Coord>(r.top() + 5) },
+                          { font::fixed_5x8, pal.card, acc }, right);
+        }
+    }
+
+    bool on_key(const KeyEvent key) override {
+        if (key == KeyEvent::Select && on_back) {
+            on_back();
+            return true;
+        }
+        return false;
+    }
+
+    bool on_touch(const TouchEvent event) override {
+        if (event.type == TouchEvent::Type::End && event.point.x() <= 52 && on_back) {
+            on_back();
+            return true;
+        }
+        return false;
+    }
+
+private:
+    std::string_view label_;
+    FrequencyHz freq_hz_;
+    AccentKind accent_;
+};
+
+// Encoder-first interactive card (theme-reactive on every paint)
+class ProCard : public Widget {
+public:
+    std::function<void()> on_select{};
+
+    ProCard(Rect r, std::string_view title, std::string_view sub, AccentKind accent = AccentKind::Rx)
+        : Widget(r),
+          title_(title),
+          sub_(sub),
+          badge_{},
+          accent_(accent) {
+        set_focusable(true);
+    }
+
+    ProCard(const ProCard&) = delete;
+    ProCard& operator=(const ProCard&) = delete;
+
+    void set_title(std::string_view t)    { title_ = t; set_dirty(); }
+    void set_subtitle(std::string_view s) { sub_ = s; set_dirty(); }
+    void set_badge(std::string_view b)    { badge_ = b; set_dirty(); }
+    void set_accent(AccentKind k)         { accent_ = k; set_dirty(); }
+
+    void paint(Painter& p) override {
+        const auto& pal = palette();
+        const Rect r = screen_rect();
+        const Color acc = accent_color(accent_);
+        const bool foc = has_focus();
+        const Color bg = foc ? pal.card_focus : pal.card;
+
+        draw_rounded_card(p, r, bg, foc ? acc : pal.border);
+        if (r.height() >= 18) {
+            p.fill_rectangle({ static_cast<Coord>(r.left() + 3), static_cast<Coord>(r.top() + 5),
+                               3, static_cast<Dim>(r.height() - 10) }, acc);
+        }
+
+        const Coord ty = static_cast<Coord>(
+            sub_.empty() ? (r.top() + (r.height() - 16) / 2) : (r.top() + 5));
+        p.draw_string({ static_cast<Coord>(r.left() + 11), ty },
+                      { font::fixed_8x16, bg, pal.text_main }, title_);
+
+        if (!sub_.empty() && r.height() >= 34) {
+            p.draw_string({ static_cast<Coord>(r.left() + 11), static_cast<Coord>(r.top() + 24) },
+                          { font::fixed_5x8, bg, pal.text_muted }, sub_);
+        }
+
+        if (!badge_.empty()) {
+            const Coord bx = static_cast<Coord>(r.right() - static_cast<int>(badge_.size() * 5) - 7);
+            p.draw_string({ bx, static_cast<Coord>(r.top() + 8) },
+                          { font::fixed_5x8, bg, acc }, badge_);
+        }
+    }
+
+    bool on_key(const KeyEvent key) override {
+        if (key == KeyEvent::Select && on_select) {
+            on_select();
+            return true;
+        }
+        return false;
+    }
+
+    bool on_touch(const TouchEvent event) override {
+        if (event.type == TouchEvent::Type::Start) {
+            focus();
+            set_dirty();
+            return true;
+        }
+        if (event.type == TouchEvent::Type::End && on_select) {
+            on_select();
+            return true;
+        }
+        return false;
+    }
+
+private:
+    std::string_view title_;
+    std::string_view sub_;
+    std::string_view badge_;
+    AccentKind accent_;
+};
+
+// Horizontal tab bar (Left/Right or Encoder switches category)
+class ProTabBar : public Widget {
+public:
+    static constexpr size_t kMaxTabs = 5;
+    std::function<void(size_t)> on_change{};
+
+    ProTabBar(Rect r, const char* const* labels, size_t count, AccentKind accent = AccentKind::Rx)
+        : Widget(r),
+          labels_{},
+          count_(std::min(count, kMaxTabs)),
+          active_(0),
+          accent_(accent) {
+        for (size_t i = 0; i < count_; ++i) labels_[i] = labels[i];
+        set_focusable(true);
+    }
+
+    ProTabBar(const ProTabBar&) = delete;
+    ProTabBar& operator=(const ProTabBar&) = delete;
+
+    void set_active(size_t idx) {
+        if (idx < count_ && idx != active_) {
+            active_ = idx;
+            set_dirty();
+            if (on_change) on_change(active_);
+        }
+    }
+
+    void paint(Painter& p) override {
+        const auto& pal = palette();
+        const Rect r = screen_rect();
+        const Color acc = accent_color(accent_);
+        p.fill_rectangle(r, pal.bg);
+        if (count_ == 0) return;
+
+        const int tw = r.width() / static_cast<int>(count_);
+        for (size_t i = 0; i < count_; ++i) {
+            const Rect tr = {
+                static_cast<Coord>(r.left() + static_cast<int>(i) * tw + 1),
+                static_cast<Coord>(r.top() + 1),
+                static_cast<Dim>(tw - 2),
+                static_cast<Dim>(r.height() - 2)
+            };
+            const bool act = (i == active_);
+            const Color bg = act ? (has_focus() ? acc : pal.card_focus) : pal.card;
+            const Color fg = (act && has_focus()) ? pal.bg : (act ? acc : pal.text_muted);
+            draw_rounded_card(p, tr, bg, act ? acc : pal.border);
+
+            const int len = static_cast<int>(std::strlen(labels_[i]));
+            const Coord tx = static_cast<Coord>(tr.left() + (tr.width() - len * 5) / 2);
+            const Coord ty = static_cast<Coord>(tr.top() + (tr.height() - 8) / 2);
+            p.draw_string({ tx, ty }, { font::fixed_5x8, bg, fg }, labels_[i]);
+        }
+    }
+
+    bool on_key(const KeyEvent key) override {
+        if (key == KeyEvent::Left && active_ > 0) { set_active(active_ - 1); return true; }
+        if (key == KeyEvent::Right && active_ + 1 < count_) { set_active(active_ + 1); return true; }
+        return false;
+    }
+
+    bool on_encoder(const EncoderEvent delta) override {
+        if (delta > 0 && active_ + 1 < count_) { set_active(active_ + 1); return true; }
+        if (delta < 0 && active_ > 0) { set_active(active_ - 1); return true; }
+        return false;
+    }
+
+    bool on_touch(const TouchEvent event) override {
+        if (event.type == TouchEvent::Type::End && count_ > 0) {
+            focus();
+            const int tw = std::max(1, screen_rect().width() / static_cast<int>(count_));
+            const int idx = std::clamp((event.point.x() - screen_rect().left()) / tw,
+                                       0, static_cast<int>(count_ - 1));
+            set_active(static_cast<size_t>(idx));
+            return true;
+        }
+        return false;
+    }
+
+private:
+    const char* labels_[kMaxTabs];
+    size_t count_;
+    size_t active_;
+    AccentKind accent_;
+};
+
+// Footer bar placed cleanly inside parent bounds (y=288 on pushed 304px views, y=272 on 288px home)
+class ProFooterHint : public Widget {
+public:
+    ProFooterHint(Coord y_pos, std::string_view text)
+        : Widget({ 0, y_pos, 240, 16 }),
+          text_(text) {
+    }
+
+    void set_text(std::string_view text) {
+        text_ = text;
+        set_dirty();
+    }
+
+    void paint(Painter& p) override {
+        const auto& pal = palette();
+        const Rect r = screen_rect();
+        p.fill_rectangle(r, pal.card);
+        draw_hline(p, r.left(), r.top(), r.width(), pal.border);
+        p.draw_string({ static_cast<Coord>(r.left() + 6), static_cast<Coord>(r.top() + 4) },
+                      { font::fixed_5x8, pal.card, pal.text_muted }, text_);
+    }
+
+private:
+    std::string_view text_;
+};
+
+}  // namespace ui::pro

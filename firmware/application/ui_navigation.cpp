@@ -23,6 +23,7 @@
  */
 
 #include "ui_navigation.hpp"
+#include "ui_pro/pro_launcher.hpp"
 
 #include "event_m0.hpp"
 #include "portapack_persistent_memory.hpp"
@@ -1107,7 +1108,7 @@ SystemView::SystemView(
         this->status_view.set_dirty();
     };
 
-    navigation_view.push<SystemMenuView>();
+    navigation_view.push<ui::pro::ProLauncherView>();
 
     add_child(&notification_view);
 
