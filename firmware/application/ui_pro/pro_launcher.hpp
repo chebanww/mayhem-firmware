@@ -15,6 +15,7 @@ public:
 
     void focus() override;
     void paint(Painter& painter) override;
+    bool on_encoder(const EncoderEvent delta) override;
     std::string title() const override { return "PortaPack Pro"; }
 
 private:
@@ -39,6 +40,7 @@ public:
     void focus() override;
     void paint(Painter& painter) override;
     bool on_key(const KeyEvent key) override;
+    bool on_encoder(const EncoderEvent delta) override;
     std::string title() const override { return "Receive (RX)"; }
 
 private:
@@ -63,6 +65,7 @@ public:
     void focus() override;
     void paint(Painter& painter) override;
     bool on_key(const KeyEvent key) override;
+    bool on_encoder(const EncoderEvent delta) override;
     std::string title() const override { return "Transmit (TX)"; }
 
 private:
@@ -91,6 +94,7 @@ public:
     void focus() override;
     void paint(Painter& painter) override;
     bool on_key(const KeyEvent key) override;
+    bool on_encoder(const EncoderEvent delta) override;
     std::string title() const override { return "TX Guard"; }
 
 private:
@@ -136,6 +140,7 @@ public:
     void focus() override;
     void paint(Painter& painter) override;
     bool on_key(const KeyEvent key) override;
+    bool on_encoder(const EncoderEvent delta) override;
     std::string title() const override { return "System"; }
 
 private:

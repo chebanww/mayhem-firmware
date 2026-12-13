@@ -140,6 +140,13 @@ ProLauncherView::ProLauncherView(NavigationView& nav)
         &footer_,
     });
 
+    auto enc = [this](EncoderEvent d) { return on_encoder(d); };
+    card_rx_.on_encoder_cb      = enc;
+    card_tx_.on_encoder_cb      = enc;
+    card_antenna_.on_encoder_cb = enc;
+    card_system_.on_encoder_cb  = enc;
+    card_mode_.on_encoder_cb    = enc;
+
     card_rx_.on_select      = [this]() { nav_.push<ProRxMenuView>(); };
     card_tx_.on_select      = [this]() { nav_.push<ProTxMenuView>(); };
     card_antenna_.on_select = [this]() { nav_.push<ProAntennaView>(); };
@@ -161,25 +168,33 @@ void ProLauncherView::refresh_labels() {
 }
 
 void ProLauncherView::focus() {
+    refresh_labels();
     card_rx_.focus();
+}
+
+bool ProLauncherView::on_encoder(const EncoderEvent delta) {
+    Widget* const items[] = { &card_rx_, &card_tx_, &card_antenna_, &card_system_, &card_mode_ };
+    return cycle_focus_encoder(items, 5, delta);
 }
 
 void ProLauncherView::paint(Painter& p) {
     const auto& pal = palette();
-    p.fill_rectangle(screen_rect(), pal.bg);
+    const Rect sr = screen_rect();
+    const Coord y0 = sr.top();
+    p.fill_rectangle(sr, pal.bg);
 
-    // Compact title strip at y=0..22
-    p.fill_rectangle({ 0, 0, 240, 22 }, pal.card);
-    draw_hline(p, 0, 21, 240, pal.accent_rx);
-    p.draw_string({ 10, 3 }, { font::fixed_8x16, pal.card, pal.text_main }, "PRO LAUNCHER");
-    p.draw_string({ 192, 7 }, { font::fixed_5x8, pal.card, pal.accent_rx },
+    // Compact title strip at local y=0..22
+    p.fill_rectangle({ 0, y0, 240, 22 }, pal.card);
+    draw_hline(p, 0, static_cast<Coord>(y0 + 21), 240, pal.accent_rx);
+    p.draw_string({ 10, static_cast<Coord>(y0 + 3) }, { font::fixed_8x16, pal.card, pal.text_main }, "PRO LAUNCHER");
+    p.draw_string({ 192, static_cast<Coord>(y0 + 7) }, { font::fixed_5x8, pal.card, pal.accent_rx },
                   state().expert_mode ? "EXPERT" : "NOVICE");
 
-    // Active antenna summary above footer (y=238..264)
+    // Active antenna summary above footer (local y=238..264)
     char ant_line[40]{};
     std::snprintf(ant_line, sizeof(ant_line), "Kit: %s", antenna_name(state().active_antenna));
-    p.draw_string({ 10, 240 }, { font::fixed_5x8, pal.bg, pal.text_muted }, ant_line);
-    p.draw_string({ 10, 254 }, { font::fixed_5x8, pal.bg, pal.accent_rx },
+    p.draw_string({ 10, static_cast<Coord>(y0 + 238) }, { font::fixed_5x8, pal.bg, pal.text_muted }, ant_line);
+    p.draw_string({ 10, static_cast<Coord>(y0 + 252) }, { font::fixed_5x8, pal.bg, pal.accent_rx },
                   "HackRF Pro 4MB | Tap bottom bar to search");
 }
 
@@ -203,16 +218,26 @@ ProRxMenuView::ProRxMenuView(NavigationView& nav)
     add_children({ &header_, &tabs_, &footer_ });
     for (auto& r : rows_) add_child(&r);
 
+    auto enc = [this](EncoderEvent d) { return on_encoder(d); };
+    header_.on_encoder_cb = enc;
+    tabs_.on_encoder_edge = enc;
+    for (auto& r : rows_) r.on_encoder_cb = enc;
+
     header_.on_back = [this]() { nav_.pop(); };
     tabs_.on_change = [this](size_t idx) {
         category_ = idx;
         rebuild_list();
     };
+    tabs_.on_select = [this]() {
+        if (!rows_[0].hidden()) rows_[0].focus();
+    };
     rebuild_list();
 }
 
 void ProRxMenuView::focus() {
-    rows_[0].focus();
+    rebuild_list();
+    if (!rows_[0].hidden()) rows_[0].focus();
+    else tabs_.focus();
 }
 
 void ProRxMenuView::paint(Painter& p) {
@@ -226,6 +251,13 @@ bool ProRxMenuView::on_key(const KeyEvent key) {
         return true;
     }
     return false;
+}
+
+bool ProRxMenuView::on_encoder(const EncoderEvent delta) {
+    Widget* const items[] = {
+        &header_, &tabs_, &rows_[0], &rows_[1], &rows_[2], &rows_[3], &rows_[4]
+    };
+    return cycle_focus_encoder(items, 7, delta);
 }
 
 void ProRxMenuView::rebuild_list() {
@@ -277,16 +309,26 @@ ProTxMenuView::ProTxMenuView(NavigationView& nav)
     add_children({ &header_, &tabs_, &footer_ });
     for (auto& r : rows_) add_child(&r);
 
+    auto enc = [this](EncoderEvent d) { return on_encoder(d); };
+    header_.on_encoder_cb = enc;
+    tabs_.on_encoder_edge = enc;
+    for (auto& r : rows_) r.on_encoder_cb = enc;
+
     header_.on_back = [this]() { nav_.pop(); };
     tabs_.on_change = [this](size_t idx) {
         category_ = idx;
         rebuild_list();
     };
+    tabs_.on_select = [this]() {
+        if (!rows_[0].hidden()) rows_[0].focus();
+    };
     rebuild_list();
 }
 
 void ProTxMenuView::focus() {
-    rows_[0].focus();
+    rebuild_list();
+    if (!rows_[0].hidden()) rows_[0].focus();
+    else tabs_.focus();
 }
 
 void ProTxMenuView::paint(Painter& p) {
@@ -301,8 +343,16 @@ bool ProTxMenuView::on_key(const KeyEvent key) {
     return false;
 }
 
+bool ProTxMenuView::on_encoder(const EncoderEvent delta) {
+    Widget* const items[] = {
+        &header_, &tabs_, &rows_[0], &rows_[1], &rows_[2], &rows_[3], &rows_[4]
+    };
+    return cycle_focus_encoder(items, 7, delta);
+}
+
 void ProTxMenuView::rebuild_list() {
     const bool exp = state().expert_mode;
+    footer_.set_text(exp ? "EXPERT TX | Verify antenna first!" : "TX Guard ON | Check antenna first");
     size_t row = 0;
     for (const auto& e : kTxCatalog) {
         if (e.category == category_ && (exp || !e.expert_only) && row < kVisibleRows) {
@@ -317,6 +367,7 @@ void ProTxMenuView::rebuild_list() {
             const FrequencyHz f = e.hint_freq;
             const TxZone z = e.zone;
             rows_[row].on_select = [this, name, id, f, z]() {
+                header_.set_frequency(f);
                 if (state().expert_mode) {
                     if (std::strcmp(id, "@all_tx") == 0) nav_.push<TransmittersMenuView>();
                     else launch_by_id(nav_, id);
@@ -326,6 +377,19 @@ void ProTxMenuView::rebuild_list() {
             };
             ++row;
         }
+    }
+    if (row == 0) {
+        rows_[0].hidden(false);
+        rows_[0].set_title("Expert TX Locked");
+        rows_[0].set_subtitle("Push to unlock Expert mode");
+        rows_[0].set_badge("LOCK");
+        rows_[0].set_accent(AccentKind::Muted);
+        rows_[0].on_select = [this]() {
+            state().expert_mode = true;
+            rebuild_list();
+            rows_[0].focus();
+        };
+        row = 1;
     }
     for (; row < kVisibleRows; ++row) {
         rows_[row].hidden(true);
@@ -353,6 +417,12 @@ ProTxPrepView::ProTxPrepView(NavigationView& nav,
       btn_cancel_({ 8, 236, 224, 42 }, "< Cancel", "Return to TX menu", AccentKind::Muted),
       footer_(288, "Never TX without antenna attached!") {
     add_children({ &header_, &btn_launch_, &btn_cancel_, &footer_ });
+
+    auto enc = [this](EncoderEvent d) { return on_encoder(d); };
+    header_.on_encoder_cb     = enc;
+    btn_launch_.on_encoder_cb = enc;
+    btn_cancel_.on_encoder_cb = enc;
+
     header_.on_back = [this]() { nav_.pop(); };
     btn_cancel_.on_select = [this]() { nav_.pop(); };
     btn_launch_.on_select = [this]() {
@@ -380,29 +450,36 @@ bool ProTxPrepView::on_key(const KeyEvent key) {
     return false;
 }
 
+bool ProTxPrepView::on_encoder(const EncoderEvent delta) {
+    Widget* const items[] = { &header_, &btn_launch_, &btn_cancel_ };
+    return cycle_focus_encoder(items, 3, delta);
+}
+
 void ProTxPrepView::paint(Painter& p) {
     const auto& pal = palette();
-    p.fill_rectangle(screen_rect(), pal.bg);
+    const Rect sr = screen_rect();
+    const Coord y0 = sr.top();
+    p.fill_rectangle(sr, pal.bg);
 
     const Color zcol = (zone_ == TxZone::Green) ? pal.accent_ok
                      : (zone_ == TxZone::Red ? pal.accent_tx : pal.accent_warn);
-    draw_rounded_card(p, { 8, 28, 224, 148 }, pal.card, zcol);
+    draw_rounded_card(p, { 8, static_cast<Coord>(y0 + 28), 224, 148 }, pal.card, zcol);
 
-    p.draw_string({ 16, 36 }, { font::fixed_8x16, pal.card, pal.text_main }, app_name_);
+    p.draw_string({ 16, static_cast<Coord>(y0 + 36) }, { font::fixed_8x16, pal.card, pal.text_main }, app_name_);
 
     char zone_buf[36]{};
     std::snprintf(zone_buf, sizeof(zone_buf), "Band status: %s", tx_zone_label(zone_));
-    p.draw_string({ 16, 60 }, { font::fixed_5x8, pal.card, zcol }, zone_buf);
+    p.draw_string({ 16, static_cast<Coord>(y0 + 60) }, { font::fixed_5x8, pal.card, zcol }, zone_buf);
 
     char ant_adv[40]{};
     format_antenna_advice(freq_hz_, state().active_antenna, ant_adv, sizeof(ant_adv));
-    p.draw_string({ 16, 80 }, { font::fixed_5x8, pal.card, pal.accent_rx }, ant_adv);
+    p.draw_string({ 16, static_cast<Coord>(y0 + 80) }, { font::fixed_5x8, pal.card, pal.accent_rx }, ant_adv);
 
-    p.draw_string({ 16, 104 }, { font::fixed_5x8, pal.card, pal.text_muted },
+    p.draw_string({ 16, static_cast<Coord>(y0 + 104) }, { font::fixed_5x8, pal.card, pal.text_muted },
                   "1. Verify SMA antenna is tight");
-    p.draw_string({ 16, 120 }, { font::fixed_5x8, pal.card, pal.text_muted },
+    p.draw_string({ 16, static_cast<Coord>(y0 + 120) }, { font::fixed_5x8, pal.card, pal.text_muted },
                   "2. Start with AMP OFF, low TX VGA");
-    p.draw_string({ 16, 136 }, { font::fixed_5x8, pal.card, pal.text_muted },
+    p.draw_string({ 16, static_cast<Coord>(y0 + 136) }, { font::fixed_5x8, pal.card, pal.text_muted },
                   "3. Check local ISM/PMR frequency");
 }
 
@@ -417,6 +494,11 @@ ProAntennaView::ProAntennaView(NavigationView& nav)
       footer_(288, "Wheel: Freq | Push: Kit | < Back"),
       preset_idx_(3) {
     add_children({ &header_, &card_kit_, &footer_ });
+
+    auto enc = [this](EncoderEvent d) { return on_encoder(d); };
+    header_.on_encoder_cb   = enc;
+    card_kit_.on_encoder_cb = enc;
+
     header_.on_back = [this]() { nav_.pop(); };
     card_kit_.on_select = [this]() {
         auto& a = state().active_antenna;
@@ -448,40 +530,42 @@ bool ProAntennaView::on_encoder(const EncoderEvent delta) {
 
 void ProAntennaView::paint(Painter& p) {
     const auto& pal = palette();
-    p.fill_rectangle(screen_rect(), pal.bg);
+    const Rect sr = screen_rect();
+    const Coord y0 = sr.top();
+    p.fill_rectangle(sr, pal.bg);
 
     const auto& pr = kAntPresets[preset_idx_];
     const uint32_t mm = quarter_wave_mm(pr.freq_hz);
 
-    draw_rounded_card(p, { 8, 28, 224, 68 }, pal.card, pal.accent_rx);
-    p.draw_string({ 16, 36 }, { font::fixed_5x8, pal.card, pal.text_muted }, pr.name);
+    draw_rounded_card(p, { 8, static_cast<Coord>(y0 + 26), 224, 68 }, pal.card, pal.accent_rx);
+    p.draw_string({ 16, static_cast<Coord>(y0 + 34) }, { font::fixed_5x8, pal.card, pal.text_muted }, pr.name);
 
     char len_str[28]{};
     std::snprintf(len_str, sizeof(len_str), "Ideal: %lu.%lu cm", mm / 10, mm % 10);
-    p.draw_string({ 16, 50 }, { font::fixed_8x16, pal.card, pal.accent_rx }, len_str);
+    p.draw_string({ 16, static_cast<Coord>(y0 + 48) }, { font::fixed_8x16, pal.card, pal.accent_rx }, len_str);
 
     char advice[40]{};
     format_antenna_advice(pr.freq_hz, state().active_antenna, advice, sizeof(advice));
-    p.draw_string({ 16, 76 }, { font::fixed_5x8, pal.card, pal.accent_warn }, advice);
+    p.draw_string({ 16, static_cast<Coord>(y0 + 74) }, { font::fixed_5x8, pal.card, pal.accent_warn }, advice);
 
-    // Telescope rod scale (y=104..226)
-    draw_rounded_card(p, { 8, 104, 224, 122 }, pal.card, pal.border);
-    p.draw_string({ 16, 114 }, { font::fixed_5x8, pal.card, pal.text_muted },
+    // Telescope rod scale (local y=102..224)
+    draw_rounded_card(p, { 8, static_cast<Coord>(y0 + 102), 224, 122 }, pal.card, pal.border);
+    p.draw_string({ 16, static_cast<Coord>(y0 + 112) }, { font::fixed_5x8, pal.card, pal.text_muted },
                   "Telescope scale (10..70 cm)");
 
-    p.fill_rectangle({ 20, 156, 16, 22 }, pal.accent_warn);
-    p.fill_rectangle({ 36, 161, 10, 12 }, pal.border);
+    p.fill_rectangle({ 20, static_cast<Coord>(y0 + 154), 16, 22 }, pal.accent_warn);
+    p.fill_rectangle({ 36, static_cast<Coord>(y0 + 159), 10, 12 }, pal.border);
 
     const uint32_t clamped = (mm > 700) ? 700 : ((mm < 30) ? 30 : mm);
     const Dim rod = static_cast<Dim>((clamped * 168) / 700);
-    p.fill_rectangle({ 46, 164, 168, 6 }, pal.bg);
-    p.fill_rectangle({ 46, 163, rod, 8 }, pal.accent_rx);
-    p.fill_rectangle({ static_cast<Coord>(46 + rod - 2), 161, 5, 12 }, pal.text_main);
+    p.fill_rectangle({ 46, static_cast<Coord>(y0 + 162), 168, 6 }, pal.bg);
+    p.fill_rectangle({ 46, static_cast<Coord>(y0 + 161), rod, 8 }, pal.accent_rx);
+    p.fill_rectangle({ static_cast<Coord>(46 + rod - 2), static_cast<Coord>(y0 + 159), 5, 12 }, pal.text_main);
 
-    p.draw_string({ 46, 188 },  { font::fixed_5x8, pal.card, pal.text_muted }, "0cm");
-    p.draw_string({ 96, 188 },  { font::fixed_5x8, pal.card, pal.text_muted }, "25cm");
-    p.draw_string({ 148, 188 }, { font::fixed_5x8, pal.card, pal.text_muted }, "50cm");
-    p.draw_string({ 196, 188 }, { font::fixed_5x8, pal.card, pal.text_muted }, "70cm");
+    p.draw_string({ 46, static_cast<Coord>(y0 + 186) },  { font::fixed_5x8, pal.card, pal.text_muted }, "0cm");
+    p.draw_string({ 96, static_cast<Coord>(y0 + 186) },  { font::fixed_5x8, pal.card, pal.text_muted }, "25cm");
+    p.draw_string({ 148, static_cast<Coord>(y0 + 186) }, { font::fixed_5x8, pal.card, pal.text_muted }, "50cm");
+    p.draw_string({ 196, static_cast<Coord>(y0 + 186) }, { font::fixed_5x8, pal.card, pal.text_muted }, "70cm");
 }
 
 // ============================================================================
@@ -496,8 +580,16 @@ ProSystemView::ProSystemView(NavigationView& nav)
       card_region_({ 8, 132, 224, 46 }, "TX Region", "", AccentKind::Warn),
       card_classic_({ 8, 184, 224, 46 }, "Classic Mayhem", "Open stock home menu", AccentKind::Muted),
       card_settings_({ 8, 236, 224, 46 }, "Mayhem Settings", "Display, audio, SD", AccentKind::Muted),
-      footer_(288, "Push: Toggle / Open | < Back") {
+      footer_(288, "Wheel: Move | Push: Toggle | < Back") {
     add_children({ &header_, &card_theme_, &card_mode_, &card_region_, &card_classic_, &card_settings_, &footer_ });
+
+    auto enc = [this](EncoderEvent d) { return on_encoder(d); };
+    header_.on_encoder_cb        = enc;
+    card_theme_.on_encoder_cb    = enc;
+    card_mode_.on_encoder_cb     = enc;
+    card_region_.on_encoder_cb   = enc;
+    card_classic_.on_encoder_cb  = enc;
+    card_settings_.on_encoder_cb = enc;
 
     header_.on_back = [this]() { nav_.pop(); };
     card_theme_.on_select = [this]() {
@@ -519,6 +611,7 @@ ProSystemView::ProSystemView(NavigationView& nav)
 }
 
 void ProSystemView::focus() {
+    refresh_labels();
     card_theme_.focus();
 }
 
@@ -532,6 +625,13 @@ bool ProSystemView::on_key(const KeyEvent key) {
         return true;
     }
     return false;
+}
+
+bool ProSystemView::on_encoder(const EncoderEvent delta) {
+    Widget* const items[] = {
+        &header_, &card_theme_, &card_mode_, &card_region_, &card_classic_, &card_settings_
+    };
+    return cycle_focus_encoder(items, 6, delta);
 }
 
 void ProSystemView::refresh_labels() {

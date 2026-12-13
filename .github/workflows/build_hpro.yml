@@ -1,0 +1,57 @@
+name: Fast Build (HackRF Pro)
+
+on:
+  push:
+    branches:
+      - pro-ui
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+jobs:
+  build-hpro:
+    runs-on: ubuntu-latest
+    name: build (HackRF Pro)
+    steps:
+      - name: Checkout
+        uses: actions/checkout@master
+        with:
+          fetch-depth: 0
+          submodules: true
+      - name: Git Submodule Update
+        run: git submodule update --init --recursive
+      - name: Get version
+        id: version
+        run: echo "version=$(cat .github/workflows/version.txt)" >> $GITHUB_OUTPUT
+      - name: Build the Docker image
+        run: docker build -t portapack-dev -f dockerfile-nogit .
+      - name: Make build folder
+        run: mkdir -p ${{ github.workspace }}/build
+      - name: Compile HackRF Pro firmware
+        run: docker run -e VERSION_STRING=${{ steps.version.outputs.version }} -i -v ${{ github.workspace }}:/havoc portapack-dev -DBOARD=PRALINE
+      - name: Prepare Firmware ZIP (HackRF Pro)
+        run: |
+          VER="${{ steps.version.outputs.version }}"
+          mkdir -p out_fw
+          cp build/firmware/portapack-mayhem-firmware.bin "out_fw/portapack-mayhem_${VER}_hpro.bin"
+          cp build/firmware/portapack-mayhem_OCI.ppfw.tar "out_fw/mayhem_${VER}_hpro_OCI.ppfw.tar"
+          cd out_fw && zip -r ../firmware-hpro-fast.zip . && cd ..
+      - name: Create SD Card ZIP (No Map, HackRF Pro)
+        run: |
+          VER="${{ steps.version.outputs.version }}"
+          mkdir -p sdcard/FIRMWARE sdcard/APPS
+          cp build/firmware/portapack-mayhem-firmware.bin "sdcard/FIRMWARE/portapack-mayhem_${VER}_hpro.bin"
+          cp build/firmware/portapack-mayhem_OCI.ppfw.tar "sdcard/FIRMWARE/mayhem_${VER}_hpro_OCI.ppfw.tar"
+          cp build/firmware/application/*.ppma sdcard/APPS
+          cp build/firmware/standalone/*/*.ppmp sdcard/APPS
+          cd sdcard && zip -r ../sdcard-no-map-hpro-fast.zip . && cd ..
+      - name: Upload Firmware + OCI (HackRF Pro)
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-hpro-fast
+          path: ./firmware-hpro-fast.zip
+      - name: Upload SD Card No-Map (HackRF Pro)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdcard-no-map-hpro-fast
+          path: ./sdcard-no-map-hpro-fast.zip

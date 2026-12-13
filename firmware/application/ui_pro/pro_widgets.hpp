@@ -36,6 +36,37 @@ inline void draw_rounded_card(Painter& p, Rect r, Color fill, Color border) {
     draw_vline(p, static_cast<Coord>(x + w - 1), static_cast<Coord>(y + 1), static_cast<Dim>(h - 2), border);
 }
 
+// Move focus across visible widgets when rotating the encoder
+inline bool cycle_focus_encoder(Widget* const* items, size_t count, EncoderEvent delta) {
+    if (delta == 0 || count == 0) return false;
+    int cur = -1;
+    for (size_t i = 0; i < count; ++i) {
+        if (items[i] != nullptr && !items[i]->hidden() && items[i]->has_focus()) {
+            cur = static_cast<int>(i);
+            break;
+        }
+    }
+    const int step = (delta > 0) ? 1 : -1;
+    if (cur < 0) {
+        for (size_t i = 0; i < count; ++i) {
+            if (items[i] != nullptr && !items[i]->hidden()) {
+                items[i]->focus();
+                return true;
+            }
+        }
+        return false;
+    }
+    int idx = cur;
+    for (size_t tries = 0; tries < count; ++tries) {
+        idx = (idx + step + static_cast<int>(count)) % static_cast<int>(count);
+        if (items[idx] != nullptr && !items[idx]->hidden()) {
+            items[idx]->focus();
+            return true;
+        }
+    }
+    return false;
+}
+
 enum class AccentKind : uint8_t { Rx = 0, Ok = 1, Warn = 2, Tx = 3, Muted = 4 };
 
 inline Color accent_color(AccentKind kind) {
@@ -54,6 +85,7 @@ inline Color accent_color(AccentKind kind) {
 class ProSubBar : public Widget {
 public:
     std::function<void()> on_back{};
+    std::function<bool(EncoderEvent)> on_encoder_cb{};
 
     ProSubBar(std::string_view label, FrequencyHz freq_hz = 0, AccentKind accent = AccentKind::Rx)
         : Widget({ 0, 0, 240, 20 }),
@@ -107,8 +139,21 @@ public:
         return false;
     }
 
+    bool on_encoder(const EncoderEvent delta) override {
+        if (on_encoder_cb) return on_encoder_cb(delta);
+        return false;
+    }
+
     bool on_touch(const TouchEvent event) override {
-        if (event.type == TouchEvent::Type::End && event.point.x() <= 52 && on_back) {
+        if (event.type == TouchEvent::Type::Start) {
+            if (event.point.x() <= 58) {
+                focus();
+                set_dirty();
+                return true;
+            }
+            return false;
+        }
+        if (event.type == TouchEvent::Type::End && event.point.x() <= 58 && on_back) {
             on_back();
             return true;
         }
@@ -125,6 +170,7 @@ private:
 class ProCard : public Widget {
 public:
     std::function<void()> on_select{};
+    std::function<bool(EncoderEvent)> on_encoder_cb{};
 
     ProCard(Rect r, std::string_view title, std::string_view sub, AccentKind accent = AccentKind::Rx)
         : Widget(r),
@@ -181,6 +227,11 @@ public:
         return false;
     }
 
+    bool on_encoder(const EncoderEvent delta) override {
+        if (on_encoder_cb) return on_encoder_cb(delta);
+        return false;
+    }
+
     bool on_touch(const TouchEvent event) override {
         if (event.type == TouchEvent::Type::Start) {
             focus();
@@ -201,11 +252,13 @@ private:
     AccentKind accent_;
 };
 
-// Horizontal tab bar (Left/Right or Encoder switches category)
+// Horizontal tab bar (Left/Right, Encoder, or Touch switches category)
 class ProTabBar : public Widget {
 public:
     static constexpr size_t kMaxTabs = 5;
     std::function<void(size_t)> on_change{};
+    std::function<void()> on_select{};
+    std::function<bool(EncoderEvent)> on_encoder_edge{};
 
     ProTabBar(Rect r, const char* const* labels, size_t count, AccentKind accent = AccentKind::Rx)
         : Widget(r),
@@ -258,22 +311,29 @@ public:
     bool on_key(const KeyEvent key) override {
         if (key == KeyEvent::Left && active_ > 0) { set_active(active_ - 1); return true; }
         if (key == KeyEvent::Right && active_ + 1 < count_) { set_active(active_ + 1); return true; }
+        if (key == KeyEvent::Select && on_select) { on_select(); return true; }
         return false;
     }
 
     bool on_encoder(const EncoderEvent delta) override {
         if (delta > 0 && active_ + 1 < count_) { set_active(active_ + 1); return true; }
         if (delta < 0 && active_ > 0) { set_active(active_ - 1); return true; }
+        if (on_encoder_edge) return on_encoder_edge(delta);
         return false;
     }
 
     bool on_touch(const TouchEvent event) override {
-        if (event.type == TouchEvent::Type::End && count_ > 0) {
+        if (count_ == 0) return false;
+        if (event.type == TouchEvent::Type::Start) {
             focus();
             const int tw = std::max(1, screen_rect().width() / static_cast<int>(count_));
             const int idx = std::clamp((event.point.x() - screen_rect().left()) / tw,
                                        0, static_cast<int>(count_ - 1));
             set_active(static_cast<size_t>(idx));
+            set_dirty();
+            return true;
+        }
+        if (event.type == TouchEvent::Type::End) {
             return true;
         }
         return false;
