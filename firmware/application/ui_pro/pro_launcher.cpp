@@ -1,4 +1,5 @@
 #include "pro_launcher.hpp"
+#include "ui_settings.hpp"
 #include "ui_external_items_menu_loader.hpp"
 #include <cstdio>
 #include <cstring>
@@ -456,7 +457,7 @@ void ProAntennaView::paint(Painter& p) {
     p.draw_string({ 16, 36 }, { font::fixed_5x8, pal.card, pal.text_muted }, pr.name);
 
     char len_str[28]{};
-    std::snprintf(len_str, sizeof(len_str), "Ideal: %u.%u cm", mm / 10, mm % 10);
+    std::snprintf(len_str, sizeof(len_str), "Ideal: %lu.%lu cm", mm / 10, mm % 10);
     p.draw_string({ 16, 50 }, { font::fixed_8x16, pal.card, pal.accent_rx }, len_str);
 
     char advice[40]{};

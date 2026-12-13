@@ -62,8 +62,8 @@ inline uint32_t quarter_wave_mm(FrequencyHz f) {
 inline void format_antenna_hint(FrequencyHz f, char* out, size_t sz) {
     const uint32_t mm = quarter_wave_mm(f);
     if (mm == 0)        std::snprintf(out, sz, "ANT --");
-    else if (mm < 100)  std::snprintf(out, sz, "ANT %u.%ucm", mm / 10, mm % 10);
-    else if (mm < 1000) std::snprintf(out, sz, "ANT ~%ucm", (mm + 5) / 10);
+    else if (mm < 100)  std::snprintf(out, sz, "ANT %lu.%lucm", mm / 10, mm % 10);
+    else if (mm < 1000) std::snprintf(out, sz, "ANT ~%lucm", (mm + 5) / 10);
     else                std::snprintf(out, sz, "ANT >1m");
 }
 
@@ -74,15 +74,15 @@ inline void format_antenna_advice(FrequencyHz f, AntennaType ant, char* out, siz
         if (ant == AntennaType::Dual24_58)
             std::snprintf(out, sz, "OK: 2.4/5.8G antenna active");
         else
-            std::snprintf(out, sz, "Use 2.4/5.8G (~%u.%ucm)", mm / 10, mm % 10);
+            std::snprintf(out, sz, "Use 2.4/5.8G (~%lu.%lucm)", mm / 10, mm % 10);
         return;
     }
     if (ant == AntennaType::Telescopic) {
         const uint32_t c = (cm < 10) ? 10 : ((cm > 70) ? 70 : cm);
-        std::snprintf(out, sz, "Extend telescope ~%ucm", c);
+        std::snprintf(out, sz, "Extend telescope ~%lucm", c);
         return;
     }
-    std::snprintf(out, sz, "Ideal length: ~%u.%ucm", mm / 10, mm % 10);
+    std::snprintf(out, sz, "Ideal length: ~%lu.%lucm", mm / 10, mm % 10);
 }
 
 }  // namespace ui::pro
