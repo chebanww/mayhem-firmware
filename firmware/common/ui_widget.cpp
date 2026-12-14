@@ -1021,30 +1021,30 @@ void Button::getWidgetName(std::string& result) {
 }
 
 void Button::paint(Painter& painter) {
-    Color bg, fg;
     const auto r = screen_rect();
+    if (r.width() < 2 || r.height() < 2)
+        return;
 
-    if (has_focus() || highlighted()) {
-        bg = style().foreground;
-        fg = Theme::getInstance()->bg_darkest->background;
-    } else {
-        bg = Theme::getInstance()->bg_medium->background;
-        fg = style().foreground;
-    }
-
+    const auto* theme = Theme::getInstance();
+    const bool focused = has_focus() || highlighted();
+    const Color bg = focused ? theme->bg_medium->background : theme->bg_dark->background;
+    const Color fg = style().foreground;
+    const Color border = focused ? theme->fg_cyan->foreground : theme->bg_light->background;
     const Style paint_style = {style().font, bg, fg};
 
-    painter.draw_rectangle({r.location(), {r.size().width(), 1}}, Theme::getInstance()->bg_light->background);
-    painter.draw_rectangle({r.location().x(), r.location().y() + r.size().height() - 1, r.size().width(), 1}, Theme::getInstance()->bg_dark->background);
-    painter.draw_rectangle({r.location().x() + r.size().width() - 1, r.location().y(), 1, r.size().height()}, Theme::getInstance()->bg_dark->background);
+    painter.fill_rectangle(r, bg);
+    painter.fill_rectangle({r.left(), r.top(), r.width(), 1}, border);
+    painter.fill_rectangle({r.left(), r.top() + r.height() - 1, r.width(), 1}, border);
+    painter.fill_rectangle({r.left(), r.top(), 1, r.height()}, border);
+    painter.fill_rectangle({r.left() + r.width() - 1, r.top(), 1, r.height()}, border);
 
-    painter.fill_rectangle(
-        {r.location().x(), r.location().y() + 1, r.size().width() - 1, r.size().height() - 2},
-        paint_style.background);
+    if (focused && r.height() >= 8 && r.width() >= 6) {
+        painter.fill_rectangle({r.left() + 1, r.top() + 2, 2, r.height() - 4}, border);
+    }
 
     const auto label_r = paint_style.font.size_of(text_);
     painter.draw_string(
-        {r.location().x() + (r.size().width() - label_r.width()) / 2, r.location().y() + (r.size().height() - label_r.height()) / 2},
+        {r.left() + (r.width() - label_r.width()) / 2, r.top() + (r.height() - label_r.height()) / 2},
         paint_style,
         text_);
 }
@@ -1372,15 +1372,29 @@ void NewButton::paint(Painter& painter) {
         return;
 
     const auto r = screen_rect();
-    const Style style = paint_style();
+    if (r.width() < 4 || r.height() < 4)
+        return;
 
-    painter.draw_rectangle({r.location(), {r.width(), 1}}, Theme::getInstance()->bg_light->background);
-    painter.draw_rectangle({r.left(), r.top() + r.height() - 1, r.width(), 1}, Theme::getInstance()->bg_dark->background);
-    painter.draw_rectangle({r.left() + r.width() - 1, r.top(), 1, r.height()}, Theme::getInstance()->bg_dark->background);
+    const auto* theme = Theme::getInstance();
+    const bool focused = has_focus() || highlighted();
+    const Style base_style = paint_style();
+    const Color bg = focused ? theme->bg_medium->background : theme->bg_dark->background;
+    const Color fg = theme->fg_light->foreground;
+    const Color border = focused ? theme->fg_cyan->foreground : theme->bg_light->background;
+    const Style style = {base_style.font, bg, fg};
 
-    painter.fill_rectangle(
-        {r.left(), r.top() + 1, r.width() - 1, r.height() - 2},
-        style.background);
+    painter.fill_rectangle(r, theme->bg_darkest->background);
+
+    const Rect card = {r.left() + 1, r.top() + 1, r.width() - 2, r.height() - 2};
+    painter.fill_rectangle(card, bg);
+    painter.fill_rectangle({card.left(), card.top(), card.width(), 1}, border);
+    painter.fill_rectangle({card.left(), card.top() + card.height() - 1, card.width(), 1}, border);
+    painter.fill_rectangle({card.left(), card.top(), 1, card.height()}, border);
+    painter.fill_rectangle({card.left() + card.width() - 1, card.top(), 1, card.height()}, border);
+
+    if (focused && card.width() >= 8) {
+        painter.fill_rectangle({card.left() + 2, card.top() + 1, card.width() - 4, 2}, border);
+    }
 
     int y = r.top();
     if (vertical_center_) {
@@ -1411,8 +1425,8 @@ void NewButton::paint(Painter& painter) {
             if (bitmap_) {
                 y += spacing;
             }
-            if (label_r.width() > r.width() - 2) {
-                size_t max_chars = (r.width() - 2) / style.font.char_width();
+            if (label_r.width() > r.width() - 4) {
+                size_t max_chars = (r.width() - 4) / style.font.char_width();
                 std::string text_to_draw = text_.substr(0, max_chars);
                 label_r = style.font.size_of(text_to_draw);
                 painter.draw_string({r.left() + (r.width() - label_r.width()) / 2, y}, style, text_to_draw);
@@ -1420,7 +1434,7 @@ void NewButton::paint(Painter& painter) {
                 painter.draw_string({r.left() + (r.width() - label_r.width()) / 2, y}, style, text_);
             }
         }
-    } else {  // no valign
+    } else {
         if (bitmap_) {
             Point bmp_pos = {r.left() + (r.width() / 2) - (bitmap_->size.width() / 2), r.top() + 6};
             y += bitmap_->size.height() - 6;
@@ -1433,8 +1447,8 @@ void NewButton::paint(Painter& painter) {
 
         if (!text_.empty()) {
             auto label_r = style.font.size_of(text_);
-            if (label_r.width() > r.width() - 2) {
-                size_t max_chars = (r.width() - 2) / style.font.char_width();
+            if (label_r.width() > r.width() - 4) {
+                size_t max_chars = (r.width() - 4) / style.font.char_width();
                 std::string text_to_draw = text_.substr(0, max_chars);
                 label_r = style.font.size_of(text_to_draw);
                 painter.draw_string({r.left() + (r.width() - label_r.width()) / 2, y + (r.height() - label_r.height()) / 2}, style, text_to_draw);
@@ -1898,9 +1912,14 @@ void OptionsField::set_options(options_t new_options) {
 }
 
 void OptionsField::paint(Painter& painter) {
-    const auto paint_style = has_focus() ? style().invert() : style();
+    const auto* theme = Theme::getInstance();
+    const Style paint_style = has_focus()
+        ? Style{style().font, theme->option_active->background, theme->option_active->foreground}
+        : style();
 
-    painter.fill_rectangle({screen_rect().location(), {(int)length_ * 8, 16}}, Theme::getInstance()->bg_darkest->background);
+    painter.fill_rectangle(
+        {screen_rect().location(), {(int)length_ * 8, 16}},
+        has_focus() ? paint_style.background : theme->bg_darkest->background);
 
     if (selected_index() < options_.size()) {
         std::string_view temp = selected_index_name();
@@ -1909,8 +1928,6 @@ void OptionsField::paint(Painter& painter) {
 
         Point draw_pos = screen_pos();
         if (centered_) {
-            // 8 is because big font width is 8px
-            // type is from: struct Point : constexpr int x() const
             int text_width = temp.length() * 8;
             int available_width = length_ * 8;
             int x_offset = (available_width - text_width) / 2;
@@ -2405,8 +2422,10 @@ void NumberField::set_step(const int32_t new_step) {
 
 void NumberField::paint(Painter& painter) {
     const auto text = to_string_dec_int(value_, length_, fill_char);
-
-    const auto paint_style = has_focus() ? style().invert() : style();
+    const auto* theme = Theme::getInstance();
+    const Style paint_style = has_focus()
+        ? Style{style().font, theme->option_active->background, theme->option_active->foreground}
+        : style();
 
     painter.draw_string(
         screen_pos(),

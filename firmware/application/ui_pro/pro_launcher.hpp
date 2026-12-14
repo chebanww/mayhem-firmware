@@ -176,7 +176,56 @@ private:
     void refresh_labels();
 };
 
-// Smart Spectrum Scanner with background subtraction & 1-click Audio Listen
+// Flicker-free spectrum + rolling color waterfall + peak telemetry
+class ProSpectrumPlot : public Widget {
+public:
+    static constexpr size_t kBars = 111;
+    static constexpr size_t kWfRows = 24;
+
+    ProSpectrumPlot() : Widget({ 8, 24, 224, 166 }) {}
+
+    void update_data(const std::array<uint8_t, kBars>& bars,
+                     uint16_t peak_bar,
+                     FrequencyHz peak_freq,
+                     int16_t peak_db,
+                     bool bg_valid,
+                     const char* band_name) {
+        bars_ = bars;
+        peak_bar_ = peak_bar;
+        peak_freq_ = peak_freq;
+        peak_db_ = peak_db;
+        bg_valid_ = bg_valid;
+        band_name_ = band_name;
+        has_new_row_ = true;
+        set_dirty();
+    }
+
+    void reset_frame() {
+        frame_drawn_ = false;
+        prev_h_.fill(0);
+        prev_peak_bar_ = 0xFFFF;
+        wf_row_ = 0;
+        has_new_row_ = false;
+        set_dirty();
+    }
+
+    void paint(Painter& p) override;
+
+private:
+    std::array<uint8_t, kBars> bars_{};
+    std::array<uint8_t, kBars> prev_h_{};
+    uint16_t peak_bar_{ 55 };
+    uint16_t prev_peak_bar_{ 0xFFFF };
+    FrequencyHz peak_freq_{ 433'920'000 };
+    int16_t peak_db_{ 0 };
+    bool bg_valid_{ false };
+    const char* band_name_{ "433 ISM" };
+    bool frame_drawn_{ false };
+    bool has_new_row_{ false };
+    uint8_t wf_row_{ 0 };
+};
+
+// Smart Spectrum Scanner with waterfall, BG subtraction, LNA/VGA/AMP & 1-click Audio Listen
 class ProSmartScanView : public View {
 public:
     explicit ProSmartScanView(NavigationView& nav);
@@ -191,27 +240,37 @@ public:
     std::string title() const override { return "Smart Scan"; }
 
 private:
-    static constexpr size_t kBars = 224;
+    static constexpr size_t kBars = ProSpectrumPlot::kBars;
     NavigationView& nav_;
     RxRadioState radio_state_{ ReceiverModel::Mode::SpectrumAnalysis };
     spec_an::Sweep sweep_{};
 
     ProSubBar header_;
+    ProSpectrumPlot plot_;
     ProCard btn_band_;
     ProCard btn_bg_;
     ProCard btn_listen_;
+    ProCard btn_lna_;
+    ProCard btn_vga_;
+    ProCard btn_amp_;
     ProFooterHint footer_;
 
     size_t band_idx_{ 0 };
+    size_t lna_idx_{ 3 };
+    size_t vga_idx_{ 2 };
+    bool amp_on_{ false };
     bool bg_valid_{ false };
     bool bg_capture_req_{ false };
     std::array<uint8_t, kBars> cur_pwr_{};
     std::array<uint8_t, kBars> bg_pwr_{};
+    std::array<uint8_t, kBars> disp_pwr_{};
     FrequencyHz peak_freq_{ 433'920'000 };
     int16_t peak_delta_db_{ 0 };
-    uint16_t peak_bar_{ 112 };
+    uint16_t peak_bar_{ 55 };
+    systime_t last_draw_{ 0 };
 
     void start_band();
+    void apply_rf_gain();
     void on_slice(const SpecAnSliceMessage& message);
 
     MessageHandlerRegistration msg_captured_{

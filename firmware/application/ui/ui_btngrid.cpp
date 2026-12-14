@@ -213,7 +213,7 @@ void BtnGridView::reload_items() {
 void BtnGridView::update_items() {
     size_t i = 0;
 
-    Color bg_color = portapack::persistent_memory::menu_color();
+    Color bg_color = Theme::getInstance()->bg_dark->background;
 
     for (auto& item : menu_item_views) {
         if ((i + offset) >= menu_items.size()) {
