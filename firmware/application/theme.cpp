@@ -338,133 +338,133 @@ ThemeAqua::ThemeAqua() {
 ThemeDefault::ThemeDefault() {
     bg_lightest = new Style{
         .font = font::fixed_8x16,
-        .background = Color::white(),
-        .foreground = Color::black(),
+        .background = {236, 242, 248},
+        .foreground = {14, 19, 27},
     };
     bg_lightest_small = new Style{
         .font = font::fixed_5x8,
-        .background = Color::white(),
-        .foreground = Color::black(),
+        .background = {236, 242, 248},
+        .foreground = {14, 19, 27},
     };
     bg_light = new Style{
         .font = font::fixed_8x16,
-        .background = Color::light_grey(),
-        .foreground = Color::white(),
+        .background = {45, 62, 86},
+        .foreground = {236, 242, 248},
     };
     bg_medium = new Style{
         .font = font::fixed_8x16,
-        .background = Color::grey(),
-        .foreground = Color::white(),
+        .background = {32, 46, 66},
+        .foreground = {236, 242, 248},
     };
     bg_dark = new Style{
         .font = font::fixed_8x16,
-        .background = Color::dark_grey(),
-        .foreground = Color::white(),
+        .background = {24, 33, 47},
+        .foreground = {236, 242, 248},
     };
     bg_darker = new Style{
         .font = font::fixed_8x16,
-        .background = Color::darker_grey(),
-        .foreground = Color::white(),
+        .background = {18, 25, 36},
+        .foreground = {236, 242, 248},
     };
 
     bg_darkest = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::white(),
+        .background = {14, 19, 27},
+        .foreground = {236, 242, 248},
     };
     bg_darkest_small = new Style{
         .font = font::fixed_5x8,
-        .background = Color::black(),
-        .foreground = Color::white(),
+        .background = {14, 19, 27},
+        .foreground = {236, 242, 248},
     };
 
     bg_important_small = new Style{
         .font = font::fixed_5x8,
-        .background = Color::yellow(),
-        .foreground = Color::black(),
+        .background = {251, 191, 36},
+        .foreground = {14, 19, 27},
     };
 
     error_dark = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::red(),
+        .background = {14, 19, 27},
+        .foreground = {248, 113, 113},
     };
     warning_dark = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::yellow(),
+        .background = {14, 19, 27},
+        .foreground = {251, 191, 36},
     };
     ok_dark = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::green(),
+        .background = {14, 19, 27},
+        .foreground = {74, 222, 128},
     };
 
     fg_dark = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::dark_grey(),
+        .background = {14, 19, 27},
+        .foreground = {71, 85, 105},
     };
     fg_medium = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::grey(),
+        .background = {14, 19, 27},
+        .foreground = {138, 155, 178},
     };
     fg_light = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::light_grey(),
+        .background = {14, 19, 27},
+        .foreground = {236, 242, 248},
     };
 
     fg_red = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::red(),
+        .background = {14, 19, 27},
+        .foreground = {248, 113, 113},
     };
     fg_green = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::green(),
+        .background = {14, 19, 27},
+        .foreground = {74, 222, 128},
     };
     fg_yellow = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::yellow(),
+        .background = {14, 19, 27},
+        .foreground = {251, 191, 36},
     };
     fg_orange = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::orange(),
+        .background = {14, 19, 27},
+        .foreground = {251, 146, 60},
     };
     fg_blue = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::blue(),
+        .background = {14, 19, 27},
+        .foreground = {96, 165, 250},
     };
     fg_cyan = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::cyan(),
+        .background = {14, 19, 27},
+        .foreground = {45, 212, 191},
     };
     fg_darkcyan = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::dark_cyan(),
+        .background = {14, 19, 27},
+        .foreground = {13, 148, 136},
     };
     fg_magenta = new Style{
         .font = font::fixed_8x16,
-        .background = Color::black(),
-        .foreground = Color::magenta(),
+        .background = {14, 19, 27},
+        .foreground = {232, 121, 249},
     };
 
     option_active = new Style{
         .font = font::fixed_8x16,
-        .background = Color::blue(),
-        .foreground = Color::white(),
+        .background = {13, 148, 136},
+        .foreground = {236, 242, 248},
     };
 
-    status_active = new Color{0, 255, 0};  // green, the status bar icons when active
-    bg_table_header = new Color{0, 0, 255};
+    status_active = new Color{74, 222, 128};
+    bg_table_header = new Color{32, 46, 66};
 }
 
 ThemeGreen::ThemeGreen() {
