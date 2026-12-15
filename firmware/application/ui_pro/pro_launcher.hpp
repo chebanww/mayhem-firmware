@@ -24,6 +24,7 @@ private:
     NavigationView& nav_;
     ProCard card_rx_;
     ProCard card_tx_;
+    ProCard card_scan_;
     ProCard card_tools_;
     ProCard card_system_;
     ProCard card_mode_;
@@ -180,9 +181,11 @@ private:
 class ProSpectrumPlot : public Widget {
 public:
     static constexpr size_t kBars = 111;
-    static constexpr size_t kWfRows = 24;
+    static constexpr size_t kWfRows = 20;
 
-    ProSpectrumPlot() : Widget({ 8, 24, 224, 166 }) {}
+    ProSpectrumPlot() : Widget({ 8, 22, 224, 134 }) {}
+    ProSpectrumPlot(const ProSpectrumPlot&) = delete;
+    ProSpectrumPlot& operator=(const ProSpectrumPlot&) = delete;
 
     void update_data(const std::array<uint8_t, kBars>& bars,
                      uint16_t peak_bar,
@@ -225,7 +228,7 @@ private:
     uint8_t wf_row_{ 0 };
 };
 
-// Smart Spectrum Scanner with waterfall, BG subtraction, LNA/VGA/AMP & 1-click Audio Listen
+// Smart Spectrum Scanner with waterfall, BG subtraction & 0..MAX LNA/VGA bars
 class ProSmartScanView : public View {
 public:
     explicit ProSmartScanView(NavigationView& nav);
@@ -250,14 +253,12 @@ private:
     ProCard btn_band_;
     ProCard btn_bg_;
     ProCard btn_listen_;
-    ProCard btn_lna_;
-    ProCard btn_vga_;
+    ProRangeBar bar_lna_;
+    ProRangeBar bar_vga_;
     ProCard btn_amp_;
     ProFooterHint footer_;
 
     size_t band_idx_{ 0 };
-    size_t lna_idx_{ 3 };
-    size_t vga_idx_{ 2 };
     bool amp_on_{ false };
     bool bg_valid_{ false };
     bool bg_capture_req_{ false };

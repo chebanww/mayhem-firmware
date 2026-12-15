@@ -313,6 +313,57 @@ void StatusTray::paint(Painter&) {
 
 /* SystemStatusView ******************************************************/
 
+AntennaLengthView::AntennaLengthView(Rect parent_rect)
+    : Widget(parent_rect) {
+    update();
+}
+
+void AntennaLengthView::update() {
+    const int64_t rx_f = portapack::receiver_model.target_frequency();
+    const int64_t tx_f = portapack::transmitter_model.target_frequency();
+    int64_t active_f = last_active_freq_;
+    if (tx_f != last_tx_freq_) {
+        active_f = tx_f;
+        last_tx_freq_ = tx_f;
+    } else if (rx_f != last_rx_freq_) {
+        active_f = rx_f;
+        last_rx_freq_ = rx_f;
+    } else if (active_f == 0) {
+        active_f = (rx_f > 0) ? rx_f : tx_f;
+    }
+    last_active_freq_ = active_f;
+
+    const uint32_t mm = ui::pro::quarter_wave_mm(active_f);
+    char buf[6]{};
+    if (mm == 0)        std::snprintf(buf, sizeof(buf), "--");
+    else if (mm < 100)  std::snprintf(buf, sizeof(buf), "%lu.%luc", mm / 10, mm % 10);
+    else if (mm < 1000) std::snprintf(buf, sizeof(buf), "%lucm", (mm + 5) / 10);
+    else                std::snprintf(buf, sizeof(buf), ">1m");
+
+    if (std::strncmp(label_, buf, sizeof(label_)) != 0) {
+        std::strncpy(label_, buf, sizeof(label_) - 1);
+        label_[sizeof(label_) - 1] = '\0';
+        set_dirty();
+    }
+}
+
+void AntennaLengthView::paint(Painter& painter) {
+    const auto r = screen_rect();
+    const auto* theme = Theme::getInstance();
+    const Color bg = theme->bg_dark->background;
+    painter.fill_rectangle(r, bg);
+    painter.draw_string(
+        {static_cast<Coord>(r.left() + 3), r.top()},
+        {font::fixed_5x8, bg, theme->fg_medium->foreground},
+        "ANT");
+    const int len = static_cast<int>(std::strlen(label_));
+    const Coord tx = static_cast<Coord>(r.left() + std::max(0, (r.width() - len * 5) / 2));
+    painter.draw_string(
+        {tx, static_cast<Coord>(r.top() + 8)},
+        {font::fixed_5x8, bg, theme->fg_cyan->foreground},
+        label_);
+}
+
 SystemStatusView::SystemStatusView(
     NavigationView& nav)
     : nav_(nav) {
@@ -472,6 +523,7 @@ void SystemStatusView::refresh() {
     // NB: Order of insertion is the display order Left->Right.
     // TODO: Might be better to support hide and only add once.
     status_icons.clear();
+    status_icons.add(&antenna_length_view);
     if (!pmem::ui_hide_camera()) status_icons.add(&button_camera);
     if (!pmem::ui_hide_sleep()) status_icons.add(&button_sleep);
     if (!pmem::ui_hide_stealth()) status_icons.add(&toggle_stealth);
@@ -933,7 +985,18 @@ void add_external_items(NavigationView& nav, app_location_t location, BtnGridVie
 /* ReceiversMenuView *****************************************************/
 
 ReceiversMenuView::ReceiversMenuView(NavigationView& nav)
-    : nav_(nav) {}
+    : nav_(nav) {
+    set_max_rows(1);
+    set_btn_height_fixed(32);
+}
+
+bool ReceiversMenuView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left) {
+        nav_.pop();
+        return true;
+    }
+    return BtnGridView::on_key(key);
+}
 
 void ReceiversMenuView::on_populate() {
     bool return_icon = pmem::show_gui_return_icon();
@@ -941,14 +1004,27 @@ void ReceiversMenuView::on_populate() {
         add_item({"..", Theme::getInstance()->fg_light->foreground, &bitmap_icon_previous, [this]() { nav_.pop(); }},
                  true);
     }
+    add_item({"Smart Scan", Theme::getInstance()->fg_cyan->foreground, &bitmap_icon_search, [this]() { nav_.push<ui::pro::ProSmartScanView>(); }},
+             true);
     add_apps(nav_, *this, RX);
-    add_external_items(nav_, app_location_t::RX, *this, return_icon ? 1 : 0);
+    add_external_items(nav_, app_location_t::RX, *this, return_icon ? 2 : 1);
 }
 
 /* TransmittersMenuView **************************************************/
 
 TransmittersMenuView::TransmittersMenuView(NavigationView& nav)
-    : nav_(nav) {}
+    : nav_(nav) {
+    set_max_rows(1);
+    set_btn_height_fixed(32);
+}
+
+bool TransmittersMenuView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left) {
+        nav_.pop();
+        return true;
+    }
+    return BtnGridView::on_key(key);
+}
 
 void TransmittersMenuView::on_populate() {
     bool return_icon = pmem::show_gui_return_icon();
@@ -962,7 +1038,18 @@ void TransmittersMenuView::on_populate() {
 /* TransceiversMenuView **************************************************/
 
 TransceiversMenuView::TransceiversMenuView(NavigationView& nav)
-    : nav_(nav) {}
+    : nav_(nav) {
+    set_max_rows(1);
+    set_btn_height_fixed(32);
+}
+
+bool TransceiversMenuView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left) {
+        nav_.pop();
+        return true;
+    }
+    return BtnGridView::on_key(key);
+}
 
 void TransceiversMenuView::on_populate() {
     bool return_icon = pmem::show_gui_return_icon();
@@ -970,15 +1057,23 @@ void TransceiversMenuView::on_populate() {
         add_items({{"..", Theme::getInstance()->fg_light->foreground, &bitmap_icon_previous, [this]() { nav_.pop(); }}});
     }
     add_apps(nav_, *this, TRX);
-    add_external_items(nav_, app_location_t::TRX, *this, return_icon ? 1 : 0, false);  // this folder doesn't have external apps, so don't show error for it.
-    // NB: when has external app someday, uncomment this.
+    add_external_items(nav_, app_location_t::TRX, *this, return_icon ? 1 : 0, false);
 }
 
 /* UtilitiesMenuView *****************************************************/
 
 UtilitiesMenuView::UtilitiesMenuView(NavigationView& nav)
     : nav_(nav) {
-    set_max_rows(2);  // allow wider buttons
+    set_max_rows(1);
+    set_btn_height_fixed(32);
+}
+
+bool UtilitiesMenuView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left) {
+        nav_.pop();
+        return true;
+    }
+    return BtnGridView::on_key(key);
 }
 
 void UtilitiesMenuView::on_populate() {
@@ -994,7 +1089,16 @@ void UtilitiesMenuView::on_populate() {
 
 GamesMenuView::GamesMenuView(NavigationView& nav)
     : nav_(nav) {
-    set_max_rows(2);
+    set_max_rows(1);
+    set_btn_height_fixed(32);
+}
+
+bool GamesMenuView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left) {
+        nav_.pop();
+        return true;
+    }
+    return BtnGridView::on_key(key);
 }
 
 void GamesMenuView::on_populate() {
@@ -1011,6 +1115,17 @@ void GamesMenuView::on_populate() {
 AppSearchResultsView::AppSearchResultsView(NavigationView& nav, std::vector<AppSearchEntry>&& entries)
     : nav_(nav), entries_(std::move(entries)) {
     set_max_rows(2);  // wider buttons: app names need the room
+
+    set_max_rows(1);
+    set_btn_height_fixed(32);
+}
+
+bool AppSearchResultsView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left) {
+        nav_.pop();
+        return true;
+    }
+    return BtnGridView::on_key(key);
 }
 
 void AppSearchResultsView::on_populate() {

@@ -1385,6 +1385,49 @@ void NewButton::paint(Painter& painter) {
 
     painter.fill_rectangle(r, theme->bg_darkest->background);
 
+    // 1-column iPod-style list row mode (wide & compact, native icon on left)
+    if (r.width() >= 160 && r.height() <= 40) {
+        const Rect card = {r.left() + 4, r.top() + 1, r.width() - 8, r.height() - 2};
+        painter.fill_rectangle(card, bg);
+        painter.fill_rectangle({card.left(), card.top(), card.width(), 1}, border);
+        painter.fill_rectangle({card.left(), card.top() + card.height() - 1, card.width(), 1}, border);
+        painter.fill_rectangle({card.left(), card.top(), 1, card.height()}, border);
+        painter.fill_rectangle({card.left() + card.width() - 1, card.top(), 1, card.height()}, border);
+
+        if (focused && card.height() >= 8) {
+            painter.fill_rectangle({card.left() + 1, card.top() + 2, 3, card.height() - 4}, border);
+        }
+
+        if (bitmap_) {
+            Point bmp_pos = {card.left() + 9, card.top() + (card.height() - bitmap_->size.height()) / 2};
+            painter.draw_bitmap(bmp_pos, *bitmap_, color_, bg);
+        }
+
+        if (!text_.empty()) {
+            const int tx = bitmap_ ? (card.left() + 15 + bitmap_->size.width()) : (card.left() + 10);
+            const int max_w = (card.left() + card.width() - 18) - tx;
+            const int ty = card.top() + (card.height() - style.font.line_height()) / 2;
+            auto label_r = style.font.size_of(text_);
+            if (max_w > 0) {
+                if (label_r.width() > max_w) {
+                    size_t max_chars = static_cast<size_t>(max_w / style.font.char_width());
+                    std::string text_to_draw = text_.substr(0, max_chars);
+                    painter.draw_string({tx, ty}, style, text_to_draw);
+                } else {
+                    painter.draw_string({tx, ty}, style, text_);
+                }
+            }
+        }
+
+        const Style chev_style = {style.font, bg, focused ? theme->fg_cyan->foreground : theme->fg_medium->foreground};
+        painter.draw_string(
+            {card.left() + card.width() - 13, card.top() + (card.height() - style.font.line_height()) / 2},
+            chev_style,
+            ">");
+        return;
+    }
+
+    // Standard grid tile mode
     const Rect card = {r.left() + 1, r.top() + 1, r.width() - 2, r.height() - 2};
     painter.fill_rectangle(card, bg);
     painter.fill_rectangle({card.left(), card.top(), card.width(), 1}, border);
@@ -1412,19 +1455,12 @@ void NewButton::paint(Painter& painter) {
         if (bitmap_) {
             Point bmp_pos = {r.left() + (r.width() / 2) - (bitmap_->size.width() / 2), y};
             y += bitmap_->size.height();
-
-            painter.draw_bitmap(
-                bmp_pos,
-                *bitmap_,
-                color_,
-                style.background);
+            painter.draw_bitmap(bmp_pos, *bitmap_, color_, style.background);
         }
 
         if (!text_.empty()) {
             auto label_r = style.font.size_of(text_);
-            if (bitmap_) {
-                y += spacing;
-            }
+            if (bitmap_) y += spacing;
             if (label_r.width() > r.width() - 4) {
                 size_t max_chars = (r.width() - 4) / style.font.char_width();
                 std::string text_to_draw = text_.substr(0, max_chars);
@@ -1438,11 +1474,7 @@ void NewButton::paint(Painter& painter) {
         if (bitmap_) {
             Point bmp_pos = {r.left() + (r.width() / 2) - (bitmap_->size.width() / 2), r.top() + 6};
             y += bitmap_->size.height() - 6;
-            painter.draw_bitmap(
-                bmp_pos,
-                *bitmap_,
-                color_,
-                style.background);
+            painter.draw_bitmap(bmp_pos, *bitmap_, color_, style.background);
         }
 
         if (!text_.empty()) {

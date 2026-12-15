@@ -74,7 +74,7 @@ void BtnGridView::set_parent_rect(const Rect new_parent_rect) {
     View::set_parent_rect(new_parent_rect);
 
     int space_available = parent_rect().size().height() - 16;  // leave space for arrows
-    displayed_max = (parent_rect().size().height() / button_h);
+    displayed_max = static_cast<size_t>(std::max(1, space_available / button_h));
 
     button_pgup.set_parent_rect({0, (Coord)(space_available), screen_width / 2, 16});
     button_pgdown.set_parent_rect({screen_width / 2, (Coord)(space_available), screen_width / 2, 16});
@@ -365,9 +365,20 @@ bool BtnGridView::on_key(const KeyEvent key) {
             return set_highlighted(highlighted_item + rows_);
 
         case KeyEvent::Right:
+            if (rows_ == 1) {
+                if (!menu_items.empty() && highlighted_item < menu_items.size()) {
+                    if (menu_items[highlighted_item].on_select) {
+                        menu_items[highlighted_item].on_select();
+                    }
+                }
+                return true;
+            }
             return set_highlighted(highlighted_item + 1);
 
         case KeyEvent::Left:
+            if (rows_ == 1) {
+                return false;
+            }
             return set_highlighted(highlighted_item - 1);
 
         case KeyEvent::Select:

@@ -208,6 +208,32 @@ class StatusTray : public View {
     uint8_t width_{};
 };
 
+class AntennaLengthView : public Widget {
+   public:
+    AntennaLengthView(Rect parent_rect = {0, 0, 22, 16});
+    AntennaLengthView(const AntennaLengthView&) = delete;
+    AntennaLengthView& operator=(const AntennaLengthView&) = delete;
+
+    void paint(Painter& painter) override;
+    void update();
+
+   private:
+    int64_t last_rx_freq_{0};
+    int64_t last_tx_freq_{0};
+    int64_t last_active_freq_{0};
+    uint8_t frame_div_{0};
+    char label_[6]{"--"};
+
+    MessageHandlerRegistration message_handler_frame_sync{
+        Message::ID::DisplayFrameSync,
+        [this](const Message* const) {
+            if (++frame_div_ >= 15) {
+                frame_div_ = 0;
+                this->update();
+            }
+        }};
+};
+
 class SystemStatusView : public View {
    public:
     std::function<void(void)> on_back{};
@@ -307,6 +333,8 @@ class SystemStatusView : public View {
         Theme::getInstance()->fg_light->foreground,
         Theme::getInstance()->bg_dark->background};
 
+    AntennaLengthView antenna_length_view{{0, 0, 22, 16}};
+
     SDCardStatusView sd_card_status_view{
         {0, UI_POS_Y(0), 2 * 8, 1 * 16}};
 
@@ -401,6 +429,7 @@ class ReceiversMenuView : public BtnGridView {
     ReceiversMenuView(NavigationView& nav);
     std::string title() const override { return "Receive"; };
 
+    bool on_key(const KeyEvent key) override;
    private:
     NavigationView& nav_;
     void on_populate() override;
@@ -411,6 +440,7 @@ class TransmittersMenuView : public BtnGridView {
     TransmittersMenuView(NavigationView& nav);
     std::string title() const override { return "Transmit"; };
 
+    bool on_key(const KeyEvent key) override;
    private:
     NavigationView& nav_;
     void on_populate() override;
@@ -421,6 +451,7 @@ class TransceiversMenuView : public BtnGridView {
     TransceiversMenuView(NavigationView& nav);
     std::string title() const override { return "Transceiver"; };
 
+    bool on_key(const KeyEvent key) override;
    private:
     NavigationView& nav_;
     void on_populate() override;
@@ -431,6 +462,7 @@ class UtilitiesMenuView : public BtnGridView {
     UtilitiesMenuView(NavigationView& nav);
     std::string title() const override { return "Utilities"; };
 
+    bool on_key(const KeyEvent key) override;
    private:
     NavigationView& nav_;
     void on_populate() override;
@@ -441,6 +473,7 @@ class GamesMenuView : public BtnGridView {
     GamesMenuView(NavigationView& nav);
     std::string title() const override { return "Games"; };
 
+    bool on_key(const KeyEvent key) override;
    private:
     NavigationView& nav_;
     void on_populate() override;
@@ -463,6 +496,7 @@ class AppSearchResultsView : public BtnGridView {
     AppSearchResultsView(NavigationView& nav, std::vector<AppSearchEntry>&& entries);
     std::string title() const override { return "Search"; };
 
+    bool on_key(const KeyEvent key) override;
    private:
     NavigationView& nav_;
     std::vector<AppSearchEntry> entries_;

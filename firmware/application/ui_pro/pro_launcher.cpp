@@ -128,8 +128,9 @@ struct ScanBand {
     uint64_t span;
 };
 
-constexpr std::array<ScanBand, 8> kScanBands = {{
+constexpr std::array<ScanBand, 9> kScanBands = {{
     { "433 ISM",  430'000'000ULL,  10'000'000ULL },
+    { "5.8G FPV",5'725'000'000ULL,150'000'000ULL },
     { "PMR/LPD",  433'000'000ULL,  14'000'000ULL },
     { "868 ISM",  863'000'000ULL,   8'000'000ULL },
     { "FM Radio",  88'000'000ULL,  20'000'000ULL },
@@ -147,17 +148,19 @@ constexpr std::array<ScanBand, 8> kScanBands = {{
 
 ProLauncherView::ProLauncherView(NavigationView& nav)
     : nav_(nav),
-      card_rx_({ 8, 28, 108, 72 }, "Receive", "RX & Scan", AccentKind::Rx),
-      card_tx_({ 124, 28, 108, 72 }, "Transmit", "TX + Guard", AccentKind::Warn),
-      card_tools_({ 8, 108, 108, 72 }, "Tools", "Games & Ant", AccentKind::Ok),
-      card_system_({ 124, 108, 108, 72 }, "System", "Theme & All", AccentKind::Muted),
-      card_mode_({ 8, 188, 224, 42 }, "Mode: Novice", "Safe TX Guard active", AccentKind::Ok),
-      footer_(272, "Wheel: Move | Push: Open") {
+      card_rx_({ 8, 26, 108, 56 }, "Receive", "All RX+Icons", AccentKind::Rx),
+      card_tx_({ 124, 26, 108, 56 }, "Transmit", "All TX+Icons", AccentKind::Warn),
+      card_scan_({ 8, 88, 108, 56 }, "Smart Scan", "Spec+0..MAX", AccentKind::Ok),
+      card_tools_({ 124, 88, 108, 56 }, "Tools", "Ant & Games", AccentKind::Rx),
+      card_system_({ 8, 150, 224, 40 }, "System & Theme", "Night/Day, Settings", AccentKind::Muted),
+      card_mode_({ 8, 196, 224, 40 }, "Mode: Novice", "Safe TX Guard active", AccentKind::Ok),
+      footer_(272, "Wheel/Arrows: Move | OK: Open") {
     load_state_from_sd();
 
     add_children({
         &card_rx_,
         &card_tx_,
+        &card_scan_,
         &card_tools_,
         &card_system_,
         &card_mode_,
@@ -167,12 +170,14 @@ ProLauncherView::ProLauncherView(NavigationView& nav)
     auto enc = [this](EncoderEvent d) { return on_encoder(d); };
     card_rx_.on_encoder_cb     = enc;
     card_tx_.on_encoder_cb     = enc;
+    card_scan_.on_encoder_cb   = enc;
     card_tools_.on_encoder_cb  = enc;
     card_system_.on_encoder_cb = enc;
     card_mode_.on_encoder_cb   = enc;
 
-    card_rx_.on_select     = [this]() { nav_.push<ProRxMenuView>(); };
-    card_tx_.on_select     = [this]() { nav_.push<ProTxMenuView>(); };
+    card_rx_.on_select     = [this]() { nav_.push<ReceiversMenuView>(); };
+    card_tx_.on_select     = [this]() { nav_.push<TransmittersMenuView>(); };
+    card_scan_.on_select   = [this]() { nav_.push<ProSmartScanView>(); };
     card_tools_.on_select  = [this]() { nav_.push<ProToolsView>(); };
     card_system_.on_select = [this]() { nav_.push<ProSystemView>(); };
     card_mode_.on_select   = [this]() {
@@ -198,8 +203,8 @@ void ProLauncherView::focus() {
 }
 
 bool ProLauncherView::on_encoder(const EncoderEvent delta) {
-    Widget* const items[] = { &card_rx_, &card_tx_, &card_tools_, &card_system_, &card_mode_ };
-    return cycle_focus_encoder(items, 5, delta);
+    Widget* const items[] = { &card_rx_, &card_tx_, &card_scan_, &card_tools_, &card_system_, &card_mode_ };
+    return cycle_focus_encoder(items, 6, delta);
 }
 
 void ProLauncherView::paint(Painter& p) {
@@ -216,8 +221,8 @@ void ProLauncherView::paint(Painter& p) {
 
     char ant_line[40]{};
     std::snprintf(ant_line, sizeof(ant_line), "Kit: %s", antenna_name(state().active_antenna));
-    p.draw_string({ 10, static_cast<Coord>(y0 + 238) }, { font::fixed_5x8, pal.bg, pal.text_muted }, ant_line);
-    p.draw_string({ 10, static_cast<Coord>(y0 + 252) }, { font::fixed_5x8, pal.bg, pal.accent_rx },
+    p.draw_string({ 10, static_cast<Coord>(y0 + 242) }, { font::fixed_5x8, pal.bg, pal.text_muted }, ant_line);
+    p.draw_string({ 10, static_cast<Coord>(y0 + 256) }, { font::fixed_5x8, pal.bg, pal.accent_rx },
                   "HackRF Pro 4MB | Saved on SD");
 }
 
@@ -731,16 +736,8 @@ void ProSystemView::refresh_labels() {
 }
 
 // ============================================================================
-// ProSpectrumPlot & ProSmartScanView (240x304) — Spectrum + Waterfall + Gain
+// ProSpectrumPlot & ProSmartScanView (240x304) — Spectrum + Waterfall + 0..MAX
 // ============================================================================
-
-namespace {
-constexpr std::array<uint8_t, 5> kLnaSteps = { 0, 16, 24, 32, 40 };
-constexpr std::array<const char*, 5> kLnaLabels = { "0 dB", "16 dB", "24 dB", "32 dB", "40 dB" };
-
-constexpr std::array<uint8_t, 5> kVgaSteps = { 16, 24, 32, 40, 48 };
-constexpr std::array<const char*, 5> kVgaLabels = { "16 dB", "24 dB", "32 dB", "40 dB", "48 dB" };
-}  // namespace
 
 void ProSpectrumPlot::paint(Painter& p) {
     const auto& pal = palette();
@@ -750,18 +747,17 @@ void ProSpectrumPlot::paint(Painter& p) {
 
     if (!frame_drawn_) {
         draw_rounded_card(p, r, pal.card, pal.border);
-        draw_hline(p, static_cast<Coord>(x0 + 1), static_cast<Coord>(y0 + 71), 222, pal.border);
-        draw_hline(p, static_cast<Coord>(x0 + 1), static_cast<Coord>(y0 + 121), 222, pal.border);
-        p.fill_rectangle({ static_cast<Coord>(x0 + 1), static_cast<Coord>(y0 + 72), 222, 48 }, pal.bg);
+        draw_hline(p, static_cast<Coord>(x0 + 1), static_cast<Coord>(y0 + 57), 222, pal.border);
+        draw_hline(p, static_cast<Coord>(x0 + 1), static_cast<Coord>(y0 + 99), 222, pal.border);
+        p.fill_rectangle({ static_cast<Coord>(x0 + 1), static_cast<Coord>(y0 + 58), 222, 40 }, pal.bg);
         prev_h_.fill(0);
         prev_peak_bar_ = 0xFFFF;
         wf_row_ = 0;
         frame_drawn_ = true;
     }
 
-    // 1. Fast delta-height spectrum (68px tall, 111 x 2px)
     const Coord plot_top = static_cast<Coord>(y0 + 2);
-    const uint8_t plot_h = 68;
+    const uint8_t plot_h = 54;
     for (size_t i = 0; i < kBars; ++i) {
         const uint8_t h = static_cast<uint8_t>(std::clamp((static_cast<int>(bars_[i]) * plot_h) / 255, 0, static_cast<int>(plot_h)));
         const uint8_t old_h = prev_h_[i];
@@ -788,27 +784,24 @@ void ProSpectrumPlot::paint(Painter& p) {
     }
     prev_peak_bar_ = peak_bar_;
 
-    // 2. Rolling color waterfall (1 row per update: 55 x 4px blocks, zero lag)
     if (has_new_row_) {
-        const Coord wy = static_cast<Coord>(y0 + 72 + wf_row_ * 2);
+        const Coord wy = static_cast<Coord>(y0 + 58 + wf_row_ * 2);
         for (size_t i = 0; i < 55; ++i) {
             const uint8_t v = std::max(bars_[i * 2], bars_[i * 2 + 1]);
             p.fill_rectangle({ static_cast<Coord>(x0 + 2 + i * 4), wy, 4, 2 }, kRadarWaterfallLUT[v]);
         }
         wf_row_ = static_cast<uint8_t>((wf_row_ + 1) % kWfRows);
-        // Thin scanline cursor showing current waterfall write position
-        draw_hline(p, static_cast<Coord>(x0 + 2), static_cast<Coord>(y0 + 72 + wf_row_ * 2), 220, pal.accent_warn);
+        draw_hline(p, static_cast<Coord>(x0 + 2), static_cast<Coord>(y0 + 58 + wf_row_ * 2), 220, pal.accent_warn);
         has_new_row_ = false;
     }
 
-    // 3. Peak telemetry (in-place padded strings)
     const uint32_t mhz = static_cast<uint32_t>(peak_freq_ / 1'000'000);
     const uint32_t khz = static_cast<uint32_t>((peak_freq_ % 1'000'000) / 1'000);
     char raw_freq[32]{};
     char pad_freq[32]{};
     std::snprintf(raw_freq, sizeof(raw_freq), "Peak: %lu.%03lu MHz", mhz, khz);
     std::snprintf(pad_freq, sizeof(pad_freq), "%-25s", raw_freq);
-    p.draw_string({ static_cast<Coord>(x0 + 8), static_cast<Coord>(y0 + 126) },
+    p.draw_string({ static_cast<Coord>(x0 + 8), static_cast<Coord>(y0 + 102) },
                   { font::fixed_8x16, pal.card, pal.text_main }, pad_freq);
 
     char raw_info[44]{};
@@ -818,7 +811,7 @@ void ProSpectrumPlot::paint(Painter& p) {
                   static_cast<int>(peak_db_),
                   band_name_);
     std::snprintf(pad_info, sizeof(pad_info), "%-38s", raw_info);
-    p.draw_string({ static_cast<Coord>(x0 + 8), static_cast<Coord>(y0 + 146) },
+    p.draw_string({ static_cast<Coord>(x0 + 8), static_cast<Coord>(y0 + 121) },
                   { font::fixed_5x8, pal.card, pal.accent_warn }, pad_info);
 }
 
@@ -826,22 +819,20 @@ ProSmartScanView::ProSmartScanView(NavigationView& nav)
     : nav_(nav),
       header_("Smart Scan", 433'920'000, AccentKind::Rx),
       plot_(),
-      btn_band_({ 8,   196, 72, 40 }, "Band",   "433 ISM", AccentKind::Rx),
-      btn_bg_({ 84,   196, 72, 40 }, "BG Cal",  "Noise 0", AccentKind::Warn),
-      btn_listen_({ 160, 196, 72, 40 }, "Listen", "Audio",   AccentKind::Ok),
-      btn_lna_({ 8,   240, 72, 40 }, "LNA",    "32 dB",   AccentKind::Rx),
-      btn_vga_({ 84,   240, 72, 40 }, "VGA",    "32 dB",   AccentKind::Rx),
-      btn_amp_({ 160, 240, 72, 40 }, "AMP",    "OFF",     AccentKind::Muted),
-      footer_(288, "Wheel: Move | Push: Adjust / Listen") {
-    add_children({ &header_, &plot_, &btn_band_, &btn_bg_, &btn_listen_, &btn_lna_, &btn_vga_, &btn_amp_, &footer_ });
+      btn_band_({ 8,   159, 72, 28 }, "Band",   "433 ISM", AccentKind::Rx),
+      btn_bg_({ 84,   159, 72, 28 }, "BG Cal",  "Noise 0", AccentKind::Warn),
+      btn_listen_({ 160, 159, 72, 28 }, "Listen", "Audio",   AccentKind::Ok),
+      bar_lna_({ 8, 191, 224, 28 }, "LNA Gain", 0, 40, 8, 32, "dB", AccentKind::Rx),
+      bar_vga_({ 8, 223, 224, 28 }, "VGA Gain", 0, 62, 2, 32, "dB", AccentKind::Rx),
+      btn_amp_({ 8, 255, 224, 28 }, "RF AMP (+14 dB)", "OFF", AccentKind::Muted),
+      footer_(288, "Up/Dn: Bar | Wheel: 0..MAX | < Back") {
+    add_children({ &header_, &plot_, &btn_band_, &btn_bg_, &btn_listen_, &bar_lna_, &bar_vga_, &btn_amp_, &footer_ });
 
     auto enc = [this](EncoderEvent d) { return on_encoder(d); };
     header_.on_encoder_cb     = enc;
     btn_band_.on_encoder_cb   = enc;
     btn_bg_.on_encoder_cb     = enc;
     btn_listen_.on_encoder_cb = enc;
-    btn_lna_.on_encoder_cb    = enc;
-    btn_vga_.on_encoder_cb    = enc;
     btn_amp_.on_encoder_cb    = enc;
 
     header_.on_back = [this]() { nav_.pop(); };
@@ -876,15 +867,11 @@ ProSmartScanView::ProSmartScanView(NavigationView& nav)
         nav_.replace<AnalogAudioView>(settings);
     };
 
-    btn_lna_.on_select = [this]() {
-        lna_idx_ = (lna_idx_ + 1) % kLnaSteps.size();
-        apply_rf_gain();
-    };
+    bar_lna_.on_change = [this](int32_t) { apply_rf_gain(); };
+    bar_lna_.on_select = [this]() { bar_vga_.focus(); };
 
-    btn_vga_.on_select = [this]() {
-        vga_idx_ = (vga_idx_ + 1) % kVgaSteps.size();
-        apply_rf_gain();
-    };
+    bar_vga_.on_change = [this](int32_t) { apply_rf_gain(); };
+    bar_vga_.on_select = [this]() { btn_amp_.focus(); };
 
     btn_amp_.on_select = [this]() {
         amp_on_ = !amp_on_;
@@ -908,17 +895,15 @@ ProSmartScanView::~ProSmartScanView() {
 }
 
 void ProSmartScanView::apply_rf_gain() {
-    portapack::receiver_model.set_lna(kLnaSteps[lna_idx_]);
-    portapack::receiver_model.set_vga(kVgaSteps[vga_idx_]);
+    portapack::receiver_model.set_lna(static_cast<int8_t>(bar_lna_.value()));
+    portapack::receiver_model.set_vga(static_cast<int8_t>(bar_vga_.value()));
     portapack::receiver_model.set_rf_amp(amp_on_);
-    btn_lna_.set_subtitle(kLnaLabels[lna_idx_]);
-    btn_vga_.set_subtitle(kVgaLabels[vga_idx_]);
-    btn_amp_.set_subtitle(amp_on_ ? "ON" : "OFF");
+    btn_amp_.set_subtitle(amp_on_ ? "ON (+14 dB)" : "OFF");
     btn_amp_.set_accent(amp_on_ ? AccentKind::Warn : AccentKind::Muted);
 }
 
 void ProSmartScanView::focus() {
-    btn_listen_.focus();
+    bar_lna_.focus();
 }
 
 bool ProSmartScanView::on_key(const KeyEvent key) {
@@ -926,12 +911,18 @@ bool ProSmartScanView::on_key(const KeyEvent key) {
         nav_.pop();
         return true;
     }
+    if (key == KeyEvent::Up || key == KeyEvent::Down) {
+        Widget* const items[] = {
+            &header_, &btn_band_, &btn_bg_, &btn_listen_, &bar_lna_, &bar_vga_, &btn_amp_
+        };
+        return cycle_focus_encoder(items, 7, key == KeyEvent::Down ? 1 : -1);
+    }
     return false;
 }
 
 bool ProSmartScanView::on_encoder(const EncoderEvent delta) {
     Widget* const items[] = {
-        &header_, &btn_band_, &btn_bg_, &btn_listen_, &btn_lna_, &btn_vga_, &btn_amp_
+        &header_, &btn_band_, &btn_bg_, &btn_listen_, &bar_lna_, &bar_vga_, &btn_amp_
     };
     return cycle_focus_encoder(items, 7, delta);
 }
@@ -940,6 +931,7 @@ void ProSmartScanView::start_band() {
     const auto& b = kScanBands[band_idx_];
     btn_band_.set_subtitle(b.name);
     peak_freq_ = static_cast<FrequencyHz>(b.start + b.span / 2);
+    portapack::receiver_model.set_target_frequency(peak_freq_);
     header_.set_frequency(peak_freq_);
     disp_pwr_.fill(0);
     plot_.reset_frame();
@@ -986,6 +978,7 @@ void ProSmartScanView::on_slice(const SpecAnSliceMessage& message) {
         const systime_t now = chTimeNow();
         if (now - last_draw_ >= 120) {
             last_draw_ = now;
+            header_.set_frequency(peak_freq_);
             plot_.update_data(disp_pwr_, peak_bar_, peak_freq_, peak_delta_db_, bg_valid_, kScanBands[band_idx_].name);
         }
     }

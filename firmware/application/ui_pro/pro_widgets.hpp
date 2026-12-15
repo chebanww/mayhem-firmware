@@ -198,14 +198,21 @@ public:
                                3, static_cast<Dim>(r.height() - 10) }, acc);
         }
 
-        const Coord ty = static_cast<Coord>(
-            sub_.empty() ? (r.top() + (r.height() - 16) / 2) : (r.top() + 5));
-        p.draw_string({ static_cast<Coord>(r.left() + 11), ty },
-                      { font::fixed_8x16, bg, pal.text_main }, title_);
+        if (!sub_.empty() && r.height() < 34) {
+            p.draw_string({ static_cast<Coord>(r.left() + 10), static_cast<Coord>(r.top() + 5) },
+                          { font::fixed_5x8, bg, pal.text_main }, title_);
+            p.draw_string({ static_cast<Coord>(r.left() + 10), static_cast<Coord>(r.top() + 16) },
+                          { font::fixed_5x8, bg, acc }, sub_);
+        } else {
+            const Coord ty = static_cast<Coord>(
+                sub_.empty() ? (r.top() + (r.height() - 16) / 2) : (r.top() + 5));
+            p.draw_string({ static_cast<Coord>(r.left() + 11), ty },
+                          { font::fixed_8x16, bg, pal.text_main }, title_);
 
-        if (!sub_.empty() && r.height() >= 34) {
-            p.draw_string({ static_cast<Coord>(r.left() + 11), static_cast<Coord>(r.top() + 24) },
-                          { font::fixed_5x8, bg, pal.text_muted }, sub_);
+            if (!sub_.empty() && r.height() >= 34) {
+                p.draw_string({ static_cast<Coord>(r.left() + 11), static_cast<Coord>(r.top() + 24) },
+                              { font::fixed_5x8, bg, pal.text_muted }, sub_);
+            }
         }
 
         if (!badge_.empty()) {
@@ -364,6 +371,140 @@ public:
 
 private:
     std::string_view text_;
+};
+
+class ProRangeBar : public Widget {
+public:
+    std::function<void(int32_t)> on_change{};
+    std::function<void()> on_select{};
+
+    ProRangeBar(Rect r,
+                std::string_view label,
+                int32_t min_val,
+                int32_t max_val,
+                int32_t step,
+                int32_t initial_val,
+                std::string_view unit,
+                AccentKind accent = AccentKind::Rx)
+        : Widget(r),
+          label_(label),
+          unit_(unit),
+          min_(min_val),
+          max_(max_val),
+          step_(step > 0 ? step : 1),
+          value_(std::clamp(initial_val, min_val, max_val)),
+          accent_(accent) {
+        set_focusable(true);
+    }
+
+    ProRangeBar(const ProRangeBar&) = delete;
+    ProRangeBar& operator=(const ProRangeBar&) = delete;
+
+    int32_t value() const { return value_; }
+
+    void set_value(int32_t v, bool notify = true) {
+        const int32_t clamped = std::clamp(v, min_, max_);
+        if (clamped != value_) {
+            value_ = clamped;
+            set_dirty();
+            if (notify && on_change) on_change(value_);
+        }
+    }
+
+    void paint(Painter& p) override {
+        const auto& pal = palette();
+        const Rect r = screen_rect();
+        const Color acc = accent_color(accent_);
+        const bool foc = has_focus();
+        const Color bg = foc ? pal.card_focus : pal.card;
+
+        draw_rounded_card(p, r, bg, foc ? acc : pal.border);
+        if (foc && r.height() >= 10) {
+            p.fill_rectangle({ static_cast<Coord>(r.left() + 2), static_cast<Coord>(r.top() + 3),
+                               3, static_cast<Dim>(r.height() - 6) }, acc);
+        }
+
+        char left_buf[24]{};
+        std::snprintf(left_buf, sizeof(left_buf), "%s%.*s",
+                      foc ? "> " : "",
+                      static_cast<int>(std::min<size_t>(label_.size(), 18)),
+                      label_.data());
+        p.draw_string({ static_cast<Coord>(r.left() + 8), static_cast<Coord>(r.top() + 3) },
+                      { font::fixed_5x8, bg, foc ? pal.text_main : pal.text_muted }, left_buf);
+
+        char val_buf[24]{};
+        std::snprintf(val_buf, sizeof(val_buf), "%ld/%ld %.*s",
+                      static_cast<long>(value_),
+                      static_cast<long>(max_),
+                      static_cast<int>(std::min<size_t>(unit_.size(), 6)),
+                      unit_.data());
+        const int vlen = static_cast<int>(std::strlen(val_buf));
+        p.draw_string({ static_cast<Coord>(r.right() - vlen * 5 - 8), static_cast<Coord>(r.top() + 3) },
+                      { font::fixed_5x8, bg, acc }, val_buf);
+
+        const Coord tx = static_cast<Coord>(r.left() + 8);
+        const Coord ty = static_cast<Coord>(r.top() + 14);
+        const Dim tw = static_cast<Dim>(std::max<int>(8, r.width() - 16));
+        const Dim th = 9;
+        draw_rounded_card(p, { tx, ty, tw, th }, pal.bg, pal.border);
+
+        const int32_t span = std::max<int32_t>(1, max_ - min_);
+        const int inner_w = std::max<int>(0, static_cast<int>(tw) - 2);
+        const int fill_w = static_cast<int>((static_cast<int64_t>(value_ - min_) * inner_w) / span);
+        if (fill_w > 0) {
+            p.fill_rectangle({ static_cast<Coord>(tx + 1), static_cast<Coord>(ty + 1),
+                               static_cast<Dim>(fill_w), static_cast<Dim>(th - 2) }, acc);
+        }
+        if (foc) {
+            const Coord knob_x = static_cast<Coord>(tx + 1 + std::clamp(fill_w - 1, 0, std::max(0, inner_w - 2)));
+            p.fill_rectangle({ knob_x, static_cast<Coord>(ty + 1), 2, static_cast<Dim>(th - 2) }, pal.text_main);
+        }
+    }
+
+    bool on_encoder(const EncoderEvent delta) override {
+        if (delta == 0) return false;
+        set_value(value_ + static_cast<int32_t>(delta) * step_, true);
+        return true;
+    }
+
+    bool on_key(const KeyEvent key) override {
+        if (key == KeyEvent::Select && on_select) {
+            on_select();
+            return true;
+        }
+        if (key == KeyEvent::Right) {
+            set_value(value_ + step_, true);
+            return true;
+        }
+        return false;
+    }
+
+    bool on_touch(const TouchEvent event) override {
+        if (event.type == TouchEvent::Type::Start || event.type == TouchEvent::Type::Move) {
+            focus();
+            const Rect r = screen_rect();
+            const int tx = r.left() + 8;
+            const int tw = std::max<int>(1, r.width() - 16);
+            const int rel = std::clamp(event.point.x() - tx, 0, tw);
+            const int32_t span = max_ - min_;
+            int32_t raw = min_ + static_cast<int32_t>((static_cast<int64_t>(span) * rel + tw / 2) / tw);
+            if (step_ > 1) {
+                raw = min_ + ((raw - min_ + step_ / 2) / step_) * step_;
+            }
+            set_value(raw, true);
+            return true;
+        }
+        return event.type == TouchEvent::Type::End;
+    }
+
+private:
+    std::string_view label_;
+    std::string_view unit_;
+    int32_t min_;
+    int32_t max_;
+    int32_t step_;
+    int32_t value_;
+    AccentKind accent_;
 };
 
 }  // namespace ui::pro
