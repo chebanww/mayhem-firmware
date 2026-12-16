@@ -30,6 +30,7 @@
 #include "file_path.hpp"
 #include "event_m0.hpp"
 #include "radio.hpp"
+#include "ui_external_items_menu_loader.hpp"
 
 #include <algorithm>
 
@@ -39,6 +40,18 @@ namespace ui {
 
 void GlassView::focus() {
     range_presets.focus();
+}
+
+bool GlassView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left &&
+        (field_frequency_min.has_focus() ||
+         field_range.has_focus() ||
+         range_presets.has_focus() ||
+         field_trigger.has_focus())) {
+        nav_.pop();
+        return true;
+    }
+    return false;
 }
 
 GlassView::~GlassView() {
@@ -355,8 +368,9 @@ GlassView::GlassView(
                   &button_rssi,
                   &freq_stats, &button_play});
 
+    freq_stats.set_style(Theme::getInstance()->fg_cyan);
     load_presets();  // Load available presets from TXT files (or default).
-    preset_index = clip<uint8_t>(preset_index, 0, presets_db.size());
+    preset_index = clip<uint8_t>(preset_index, 0, presets_db.empty() ? 0 : presets_db.size() - 1);
 
     field_frequency_min.set_value(f_min / MHZ_DIV);
     field_frequency_min.on_change = [this](int32_t v) {
@@ -570,8 +584,16 @@ void GlassView::on_freqchg(int64_t freq) {
 void GlassView::load_presets() {
     presets_db.clear();
 
-    // Add the "Manual" entry.
+    // Add the "Manual" entry + built-in quick bands (SD *.TXT presets follow after).
     presets_db.push_back({0, 0, "Manual"});
+    presets_db.push_back({430, 440, "433 ISM"});
+    presets_db.push_back({433, 447, "PMR / LPD"});
+    presets_db.push_back({863, 871, "868 ISM"});
+    presets_db.push_back({88, 108, "FM Radio"});
+    presets_db.push_back({118, 137, "Airband"});
+    presets_db.push_back({1085, 1095, "ADS-B 1090"});
+    presets_db.push_back({2400, 2485, "2.4G WiFi/BLE"});
+    presets_db.push_back({5645, 5945, "5.8G FPV All"});
 
     scan_root_files(looking_glass_dir, u"*.TXT", [this](const std::filesystem::path& path) {
         if (path.empty() || path.native()[0] == u'.')
@@ -617,10 +639,28 @@ void GlassView::populate_presets() {
 }
 
 void GlassView::launch_audio(rf::Frequency center_freq) {
+    if (center_freq >= 5'000'000'000) {
+        NavigationView& nav = nav_;
+        nav.pop();
+        receiver_model.set_target_frequency(center_freq);
+        if (!ExternalItemsMenuLoader::run_external_app(nav, "analogtv")) {
+            nav.display_modal("FPV TV", "analogtv.ppma missing on SD");
+        }
+        return;
+    }
     receiver_model.set_target_frequency(center_freq);
     auto settings = receiver_model.settings();
-    settings.frequency_step = MHZ_DIV;        // Preset a 1 MHz frequency step into RX -> AUDIO
-    nav_.replace<AnalogAudioView>(settings);  // Jump into audio view
+    if (center_freq >= 87'000'000 && center_freq <= 108'000'000) {
+        settings.mode = ReceiverModel::Mode::WidebandFMAudio;
+        settings.frequency_step = 100'000;
+    } else if (center_freq >= 118'000'000 && center_freq <= 137'000'000) {
+        settings.mode = ReceiverModel::Mode::AMAudio;
+        settings.frequency_step = 25'000;
+    } else {
+        settings.mode = ReceiverModel::Mode::NarrowbandFMAudio;
+        settings.frequency_step = 25'000;
+    }
+    nav_.replace<AnalogAudioView>(settings);
 }
 
 }  // namespace ui

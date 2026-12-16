@@ -61,6 +61,7 @@ class GlassView : public View {
     void on_show() override;
     void on_hide() override;
     void focus() override;
+    bool on_key(const KeyEvent key) override;
 
    private:
     NavigationView& nav_;
@@ -225,12 +226,13 @@ class GlassView : public View {
         {UI_POS_X(9), UI_POS_Y(3.25), UI_POS_WIDTH(1), UI_POS_HEIGHT(0.5)},
         "+"};
 
-    NumberField field_trigger{
+    ProMiniNumberField field_trigger{
         {UI_POS_X(4), UI_POS_Y(4)},
         3,
         {2, 128},
         2,
-        ' '};
+        ' ',
+        true};
 
     AudioVolumeField field_volume{
         {UI_POS_X(13), UI_POS_Y(4)}};

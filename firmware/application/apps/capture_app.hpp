@@ -43,11 +43,12 @@ class CaptureAppView : public View {
 
     void focus() override;
     void set_parent_rect(const Rect new_parent_rect) override;
+    bool on_key(const KeyEvent key) override;
 
     std::string title() const override { return "Capture"; };
 
    private:
-    static constexpr ui::Dim header_height = 3 * 16;
+    static constexpr ui::Dim header_height = 4 * 16;
 
     uint32_t capture_rate{500000};
     uint32_t file_format{0};
@@ -115,6 +116,30 @@ class CaptureAppView : public View {
         RecordView::FileType::RawS16,
         16384,
         3};
+
+    Text label_preset{
+        {UI_POS_X(0), 3 * 16, UI_POS_WIDTH(5), UI_POS_HEIGHT(1)},
+        "Band:"};
+
+    OptionsField options_preset{
+        {UI_POS_X(5), 3 * 16},
+        14,
+        {
+            {"Manual        ", 0},
+            {"433.920 Keyfob", 1},
+            {"315.000 Remote", 2},
+            {"868.350 ISM   ", 3},
+            {"446.006 PMR   ", 4},
+            {"1090.00 ADS-B ", 5},
+            {"5800.00 FPV   ", 6},
+        }};
+
+    Button button_replay{
+        {UI_POS_X_RIGHT(8), 3 * 16, UI_POS_WIDTH(8), UI_POS_HEIGHT(1)},
+        "Replay"};
+
+    void apply_preset(int32_t preset_id);
+    void open_replay();
 
     spectrum::WaterfallView waterfall{};
 

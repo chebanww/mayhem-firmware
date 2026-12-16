@@ -24,6 +24,8 @@
 #include "baseband_api.hpp"
 #include "portapack.hpp"
 #include "ui_freqman.hpp"
+#include "ui_external_items_menu_loader.hpp"
+#include <cstring>
 
 using namespace portapack;
 
@@ -46,6 +48,9 @@ CaptureAppView::CaptureAppView(NavigationView& nav)
         &option_format,
         &check_trim,
         &record_view,
+        &label_preset,
+        &options_preset,
+        &button_replay,
         &waterfall,
     });
 
@@ -110,6 +115,14 @@ CaptureAppView::CaptureAppView(NavigationView& nav)
     record_view.on_error = [&nav](std::string message) {
         nav.display_modal("Error", message);
     };
+
+    options_preset.on_change = [this](size_t, OptionsField::value_t v) {
+        this->apply_preset(v);
+    };
+
+    button_replay.on_select = [this](Button&) {
+        this->open_replay();
+    };
 }
 
 CaptureAppView::CaptureAppView(
@@ -137,6 +150,47 @@ void CaptureAppView::set_parent_rect(const Rect new_parent_rect) {
 
 void CaptureAppView::focus() {
     record_view.focus();
+}
+
+bool CaptureAppView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left &&
+        (field_frequency.has_focus() ||
+         option_bandwidth.has_focus() ||
+         options_preset.has_focus())) {
+        nav_.pop();
+        return true;
+    }
+    return false;
+}
+
+void CaptureAppView::apply_preset(int32_t preset_id) {
+    rf::Frequency f = 0;
+    uint32_t bw = 500000;
+    switch (preset_id) {
+        case 1: f = 433'920'000; bw = 500000; break;
+        case 2: f = 315'000'000; bw = 500000; break;
+        case 3: f = 868'350'000; bw = 500000; break;
+        case 4: f = 446'006'250; bw = 100000; break;
+        case 5: f = 1'090'000'000; bw = 2000000; break;
+        case 6: f = 5'800'000'000; bw = 2000000; break;
+        default: return;
+    }
+    field_frequency.set_value(f);
+    option_bandwidth.set_by_nearest_value(bw);
+}
+
+void CaptureAppView::open_replay() {
+    NavigationView& nav = nav_;
+    nav.pop();
+    for (const auto& app : NavigationView::appList) {
+        if (app.id != nullptr && std::strcmp(app.id, "replay") == 0 && app.viewFactory != nullptr) {
+            nav.push_view(app.viewFactory->produce(nav));
+            return;
+        }
+    }
+    if (!ExternalItemsMenuLoader::run_external_app(nav, "replay")) {
+        nav.display_modal("Replay", "Replay app not found");
+    }
 }
 
 void CaptureAppView::on_freqchg(int64_t freq) {
