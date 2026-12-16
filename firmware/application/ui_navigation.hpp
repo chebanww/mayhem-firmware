@@ -211,6 +211,7 @@ class StatusTray : public View {
 class AntennaLengthView : public Widget {
    public:
     AntennaLengthView(Rect parent_rect = {0, 0, 22, 16});
+    ~AntennaLengthView();
     AntennaLengthView(const AntennaLengthView&) = delete;
     AntennaLengthView& operator=(const AntennaLengthView&) = delete;
 
@@ -221,17 +222,8 @@ class AntennaLengthView : public Widget {
     int64_t last_rx_freq_{0};
     int64_t last_tx_freq_{0};
     int64_t last_active_freq_{0};
-    uint8_t frame_div_{0};
     char label_[6]{"--"};
-
-    MessageHandlerRegistration message_handler_frame_sync{
-        Message::ID::DisplayFrameSync,
-        [this](const Message* const) {
-            if (++frame_div_ >= 15) {
-                frame_div_ = 0;
-                this->update();
-            }
-        }};
+    SignalToken signal_token_tick_second{};
 };
 
 class SystemStatusView : public View {

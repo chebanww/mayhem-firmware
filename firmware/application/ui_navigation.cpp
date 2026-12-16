@@ -315,7 +315,14 @@ void StatusTray::paint(Painter&) {
 
 AntennaLengthView::AntennaLengthView(Rect parent_rect)
     : Widget(parent_rect) {
+    signal_token_tick_second = rtc_time::signal_tick_second += [this]() {
+        this->update();
+    };
     update();
+}
+
+AntennaLengthView::~AntennaLengthView() {
+    rtc_time::signal_tick_second -= signal_token_tick_second;
 }
 
 void AntennaLengthView::update() {
@@ -490,6 +497,7 @@ void SystemStatusView::on_battery_details() {
 }
 
 void SystemStatusView::on_battery_data(const BatteryStateMessage* msg) {
+    antenna_length_view.update();
     if (!batt_was_inited) {
         batt_was_inited = true;
         refresh();
@@ -524,6 +532,7 @@ void SystemStatusView::refresh() {
     // TODO: Might be better to support hide and only add once.
     status_icons.clear();
     status_icons.add(&antenna_length_view);
+    antenna_length_view.update();
     if (!pmem::ui_hide_camera()) status_icons.add(&button_camera);
     if (!pmem::ui_hide_sleep()) status_icons.add(&button_sleep);
     if (!pmem::ui_hide_stealth()) status_icons.add(&toggle_stealth);
@@ -591,6 +600,7 @@ void SystemStatusView::set_title_image_enabled(bool new_value) {
 }
 
 void SystemStatusView::set_title(const std::string new_value) {
+    antenna_length_view.update();
     if (new_value.empty()) {
         title.set(default_title);
     } else {
