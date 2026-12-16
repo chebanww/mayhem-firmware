@@ -38,6 +38,33 @@
 
 namespace ui {
 
+class TxBarField : public NumberField {
+   public:
+    TxBarField(Point parent_pos,
+               int length,
+               range_t range,
+               int32_t step,
+               char fill_char,
+               bool is_amp = false)
+        : NumberField{parent_pos, length, range, step, fill_char},
+          bar_min_{range.first},
+          bar_max_{range.second},
+          is_amp_{is_amp} {}
+
+    void set_range(int32_t min_v, int32_t max_v) {
+        NumberField::set_range(min_v, max_v);
+        bar_min_ = min_v;
+        bar_max_ = max_v;
+    }
+
+    void paint(Painter& painter) override;
+
+   private:
+    int32_t bar_min_;
+    int32_t bar_max_;
+    bool is_amp_;
+};
+
 class TXGainField : public NumberField {
    public:
     std::function<void(void)> on_show_options{};
@@ -86,12 +113,13 @@ class TransmitterView : public View {
         {0, 3 * 8, 5 * 8, 1 * 16},
         "Gain:"};
 
-    NumberField field_gain{
+    TxBarField field_gain{
         {5 * 8, 3 * 8},
         2,
         {max2837::tx::gain_db_range.minimum, max2837::tx::gain_db_range.maximum},
         max2837::tx::gain_db_step,
-        ' '};
+        ' ',
+        false};
 
     Text text_bw{
         {18 * 8, 1 * 8, 3 * 8, 1 * 16},
@@ -107,12 +135,13 @@ class TransmitterView : public View {
         {11 * 8, 3 * 8, 5 * 8, 1 * 16},
         "Amp:"};
 
-    NumberField field_amp{
+    TxBarField field_amp{
         {16 * 8, 3 * 8},
         2,
         {0, 14},
         14,
-        ' '};
+        ' ',
+        true};
 
     Button button_start{
         {UI_POS_X_RIGHT(9), 1 * 8, 9 * 8, 32},
@@ -141,19 +170,21 @@ class TransmitterView2 : public View {
         {},  // Set in ctor.
         {}};
 
-    NumberField field_gain{
+    TxBarField field_gain{
         {},  // Set in ctor.
         2,
         {max2837::tx::gain_db_range.minimum, max2837::tx::gain_db_range.maximum},
         max2837::tx::gain_db_step,
-        ' '};
+        ' ',
+        false};
 
-    NumberField field_amp{
+    TxBarField field_amp{
         {},  // Set in ctor.
         2,
         {0, 14},
         14,
-        ' '};
+        ' ',
+        true};
 
     void update_gainlevel_styles();
 };

@@ -339,9 +339,19 @@ class FrequencyOptionsView : public View {
     };
 };
 
+void paint_mini_bar(Painter& painter,
+                    Rect r,
+                    int32_t value,
+                    int32_t min_val,
+                    int32_t max_val,
+                    bool focused,
+                    Color bar_color,
+                    Color text_color);
+
 class RFAmpField : public NumberField {
    public:
     RFAmpField(Point parent_pos);
+    void paint(Painter& painter) override;
 };
 
 class RadioGainOptionsView : public View {
@@ -365,6 +375,7 @@ class LNAGainField : public NumberField {
     LNAGainField(Point parent_pos);
 
     void on_focus() override;
+    void paint(Painter& painter) override;
 };
 
 class VGAGainField : public NumberField {
@@ -374,11 +385,13 @@ class VGAGainField : public NumberField {
     VGAGainField(Point parent_pos);
 
     void on_focus() override;
+    void paint(Painter& painter) override;
 };
 
 class AudioVolumeField : public NumberField {
    public:
     AudioVolumeField(Point parent_pos);
+    void paint(Painter& painter) override;
 };
 
 } /* namespace ui */

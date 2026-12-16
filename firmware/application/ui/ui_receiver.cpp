@@ -27,6 +27,9 @@
 #include "ui_receiver.hpp"
 #include "ui_freqman.hpp"
 #include "audio.hpp"
+#include "ui_font_fixed_5x8.hpp"
+#include <cstdio>
+#include <cstring>
 
 using namespace portapack;
 
@@ -103,18 +106,27 @@ void FrequencyField::getWidgetName(std::string& result) {
 
 void FrequencyField::paint(Painter& painter) {
     const auto str_value = to_string_short_freq(value_);
-    const auto paint_style = has_focus() ? style().invert() : style();
+    const auto* theme = Theme::getInstance();
+    const auto r = screen_rect();
+    const bool foc = has_focus();
 
-    painter.draw_string(
-        screen_pos(),
-        paint_style,
-        str_value);
+    const Color bg = foc ? theme->bg_medium->background : style().background;
+    const Color fg = foc ? theme->fg_cyan->foreground : style().foreground;
+    const Style paint_style = {style().font, bg, fg};
+
+    painter.fill_rectangle(r, bg);
+    painter.draw_string(screen_pos(), paint_style, str_value);
+
+    if (foc && !digit_mode_) {
+        painter.fill_rectangle({r.left(), static_cast<Coord>(r.top() + r.height() - 1), r.width(), 1},
+                               theme->fg_cyan->foreground);
+    }
 
     // Highlight current digit in digit_mode.
     if (digit_mode_) {
         auto p = screen_pos();
         p += {digit_ * char_width, 0};
-        painter.draw_char(p, *Theme::getInstance()->option_active, str_value[digit_]);
+        painter.draw_char(p, *theme->option_active, str_value[digit_]);
     }
 }
 
@@ -600,6 +612,91 @@ AudioVolumeField::AudioVolumeField(
         persistent_memory::set_headphone_volume(new_volume);
         audio::headphone::set_volume(new_volume);
     };
+}
+
+void paint_mini_bar(Painter& painter,
+                    const Rect r,
+                    const int32_t value,
+                    const int32_t min_val,
+                    const int32_t max_val,
+                    const bool focused,
+                    const Color bar_color,
+                    const Color text_color) {
+    const auto* theme = Theme::getInstance();
+    const Color bg = focused ? theme->bg_medium->background : theme->bg_darkest->background;
+    const Color fg = focused ? theme->fg_light->foreground
+                             : ((value > min_val) ? text_color : theme->fg_medium->foreground);
+
+    painter.fill_rectangle(r, bg);
+
+    if (focused && r.width() >= 2) {
+        painter.fill_rectangle({r.left(), r.top(), r.width(), 1}, bar_color);
+    }
+
+    char buf[8]{};
+    std::snprintf(buf, sizeof(buf), "%ld", static_cast<long>(value));
+    const int len = static_cast<int>(std::strlen(buf));
+    const Coord tx = static_cast<Coord>(r.left() + std::max(0, (r.width() - len * 5) / 2));
+    painter.draw_string({tx, static_cast<Coord>(r.top() + 1)}, {font::fixed_5x8, bg, fg}, buf);
+
+    const Dim track_w = static_cast<Dim>(std::max<int>(4, r.width() - 2));
+    const Coord track_x = static_cast<Coord>(r.left() + 1);
+    const Coord track_y = static_cast<Coord>(r.top() + 10);
+    const Color track_border = focused ? bar_color : theme->bg_light->background;
+
+    painter.fill_rectangle({track_x, track_y, track_w, 5}, track_border);
+    if (track_w > 2) {
+        const int inner_w = static_cast<int>(track_w) - 2;
+        painter.fill_rectangle({static_cast<Coord>(track_x + 1), static_cast<Coord>(track_y + 1),
+                                static_cast<Dim>(inner_w), 3},
+                               theme->bg_darkest->background);
+
+        const int32_t span = std::max<int32_t>(1, max_val - min_val);
+        const int32_t clamped = std::clamp(value, min_val, max_val) - min_val;
+        int fill_w = static_cast<int>((static_cast<int64_t>(clamped) * inner_w + span / 2) / span);
+        if (clamped > 0 && fill_w == 0) fill_w = 1;
+        if (fill_w > inner_w) fill_w = inner_w;
+        if (fill_w > 0) {
+            painter.fill_rectangle({static_cast<Coord>(track_x + 1), static_cast<Coord>(track_y + 1),
+                                    static_cast<Dim>(fill_w), 3},
+                                   bar_color);
+        }
+    }
+}
+
+void RFAmpField::paint(Painter& painter) {
+    const auto* theme = Theme::getInstance();
+    const Color col = (value() > 0) ? theme->fg_orange->foreground : theme->fg_medium->foreground;
+    paint_mini_bar(painter, screen_rect(), value(), 0, 1, has_focus(), col, col);
+}
+
+void LNAGainField::paint(Painter& painter) {
+    const auto* theme = Theme::getInstance();
+    paint_mini_bar(painter, screen_rect(), value(),
+                   max283x::lna::gain_db_range.minimum,
+                   max283x::lna::gain_db_range.maximum,
+                   has_focus(),
+                   theme->fg_cyan->foreground,
+                   theme->fg_cyan->foreground);
+}
+
+void VGAGainField::paint(Painter& painter) {
+    const auto* theme = Theme::getInstance();
+    paint_mini_bar(painter, screen_rect(), value(),
+                   max283x::vga::gain_db_range.minimum,
+                   max283x::vga::gain_db_range.maximum,
+                   has_focus(),
+                   theme->fg_cyan->foreground,
+                   theme->fg_cyan->foreground);
+}
+
+void AudioVolumeField::paint(Painter& painter) {
+    const auto* theme = Theme::getInstance();
+    paint_mini_bar(painter, screen_rect(), value(),
+                   0, 99,
+                   has_focus(),
+                   theme->fg_green->foreground,
+                   theme->fg_green->foreground);
 }
 
 } /* namespace ui */

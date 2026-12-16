@@ -73,25 +73,24 @@ static const Style* get_style_for_amp(uint8_t tot_gain) {
 }
 /* TransmitterView *******************************************************/
 
+void TxBarField::paint(Painter& painter) {
+    const auto* theme = Theme::getInstance();
+    const Color col = is_amp_
+                          ? ((value() > 0) ? theme->fg_red->foreground : theme->fg_medium->foreground)
+                          : style().foreground;
+    paint_mini_bar(painter, screen_rect(), value(), bar_min_, bar_max_, has_focus(), col, col);
+}
+
 void TransmitterView::paint(Painter& painter) {
-    size_t c;
-    Point pos = {0, screen_pos().y()};
-    Point pos2 = {0, screen_pos().y() + 32 + 8};
-    // 24*8 pxstripes
-    for (c = 0; c < (size_t)(screen_width / 24 + 1); c++) {
-        painter.draw_bitmap(
-            pos,
-            bitmap_stripes,
-            Theme::getInstance()->fg_yellow->foreground,
-            Theme::getInstance()->fg_yellow->background);
-        painter.draw_bitmap(
-            pos2,
-            bitmap_stripes,
-            Theme::getInstance()->fg_yellow->foreground,
-            Theme::getInstance()->fg_yellow->background);
-        pos += {24, 0};
-        pos2 += {24, 0};
-    }
+    const auto* theme = Theme::getInstance();
+    const Coord y = screen_pos().y();
+    const Color accent = transmitting_ ? theme->fg_red->foreground : theme->fg_orange->foreground;
+
+    painter.fill_rectangle({0, y, screen_width, 6 * 8}, theme->bg_darkest->background);
+    painter.fill_rectangle({0, y, screen_width, 8}, theme->bg_dark->background);
+    painter.fill_rectangle({0, static_cast<Coord>(y + 2), screen_width, 2}, accent);
+    painter.fill_rectangle({0, static_cast<Coord>(y + 40), screen_width, 8}, theme->bg_dark->background);
+    painter.fill_rectangle({0, static_cast<Coord>(y + 44), screen_width, 2}, accent);
 }
 
 void TransmitterView::on_target_frequency_changed(rf::Frequency f) {
