@@ -63,6 +63,14 @@ void FpvDetectView::focus() {
     field_lna.focus();
 }
 
+bool FpvDetectView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left && (field_lna.has_focus() || field_band.has_focus())) {
+        nav_.pop();
+        return true;
+    }
+    return false;
+}
+
 FpvDetectView::~FpvDetectView() {
     shared_memory.request_m4_performance_counter = 0;
     receiver_model.disable();
@@ -465,33 +473,36 @@ void FpvDetectView::update_detail_text() {
 void FpvDetectView::update_visual_state() {
     auto* theme = Theme::getInstance();
 
-    /*
-     * Conservative styling for cross-branch compatibility.
-     * If your branch has explicit blue/red banner theme styles,
-     * swap the styles in this function only.
-     */
     auto normal_style = theme->bg_darkest;
-    auto attention_style = theme->fg_red;
+    auto scan_style = theme->fg_cyan;
+    auto check_style = theme->fg_yellow;
+    auto lock_style = theme->fg_red;
+    auto ok_style = theme->fg_green;
 
     switch (detect_state_) {
         case DetectState::Scanning:
-            text_state.set_style(normal_style);
+            text_state.set_style(scan_style);
             text_status.set_style(normal_style);
+            text_freq.set_style(scan_style);
+            text_confidence.set_style(normal_style);
             break;
         case DetectState::Candidate:
-            text_state.set_style(normal_style);
-            text_status.set_style(normal_style);
+            text_state.set_style(check_style);
+            text_status.set_style(check_style);
+            text_freq.set_style(check_style);
+            text_confidence.set_style(check_style);
             break;
         case DetectState::Locked:
-            text_state.set_style(attention_style);
-            text_status.set_style(attention_style);
+            text_state.set_style(lock_style);
+            text_status.set_style(ok_style);
+            text_freq.set_style(ok_style);
+            text_confidence.set_style(ok_style);
             break;
     }
 
     freq_stats_rssi.set_style(normal_style);
-    freq_stats_db.set_style(normal_style);
+    freq_stats_db.set_style(scan_style);
     text_detail.set_style(normal_style);
-    text_confidence.set_style(normal_style);
 }
 
 void FpvDetectView::update_stats_text(const ChannelStatistics& statistics) {
@@ -560,6 +571,7 @@ FpvDetectView::FpvDetectView(NavigationView& nav)
         &field_volume,
         &field_band,
         &text_freq,
+        &button_next,
         &text_state,
         &text_confidence,
         &text_detect_label,
@@ -580,6 +592,11 @@ FpvDetectView::FpvDetectView(NavigationView& nav)
     field_detect_threshold.on_change = [this](int32_t v) {
         detect_threshold_db_ = v;
         update_detail_text();
+    };
+
+    button_next.on_select = [this](Button&) {
+        step_scan();
+        reset_detector(true);
     };
 
     field_band.on_change = [this](size_t, int32_t value) {

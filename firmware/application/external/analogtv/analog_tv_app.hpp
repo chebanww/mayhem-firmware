@@ -47,6 +47,7 @@ class AnalogTvView : public View {
     void set_parent_rect(const Rect new_parent_rect) override;
 
     void focus() override;
+    bool on_key(const KeyEvent key) override;
 
     std::string title() const override { return "AnalogTV RX"; };
 
@@ -93,6 +94,45 @@ class AnalogTvView : public View {
         {27 * 8, UI_POS_Y(0)}};
 
     std::unique_ptr<Widget> options_widget{};
+
+    uint8_t fpv_band_{0};
+    uint8_t fpv_ch_{0};
+
+    Text label_fpv{
+        {UI_POS_X(0), UI_POS_Y(2), UI_POS_WIDTH(4), UI_POS_HEIGHT(1)},
+        "FPV:"};
+
+    OptionsField options_fpv_band{
+        {UI_POS_X(4), UI_POS_Y(2)},
+        6,
+        {
+            {"Manual", 0},
+            {"Band A", 1},
+            {"Band B", 2},
+            {"Band E", 3},
+            {"Band F", 4},
+            {"Band R", 5},
+        }};
+
+    OptionsField options_fpv_ch{
+        {UI_POS_X(11), UI_POS_Y(2)},
+        3,
+        {
+            {"CH1", 0},
+            {"CH2", 1},
+            {"CH3", 2},
+            {"CH4", 3},
+            {"CH5", 4},
+            {"CH6", 5},
+            {"CH7", 6},
+            {"CH8", 7},
+        }};
+
+    Text text_fpv_mhz{
+        {UI_POS_X(15), UI_POS_Y(2), UI_POS_WIDTH(15), UI_POS_HEIGHT(1)},
+        "5.8G / UHF TV"};
+
+    void apply_fpv_channel();
 
     tv::TVWidget tv{};
 

@@ -856,6 +856,16 @@ ProSmartScanView::ProSmartScanView(NavigationView& nav)
     };
 
     btn_listen_.on_select = [this]() {
+        if (peak_freq_ >= 5'000'000'000) {
+            NavigationView& nav = nav_;
+            const FrequencyHz f = peak_freq_;
+            nav.pop();
+            portapack::receiver_model.set_target_frequency(f);
+            if (!ExternalItemsMenuLoader::run_external_app(nav, "analogtv")) {
+                nav.display_modal("FPV TV", "analogtv.ppma missing on SD");
+            }
+            return;
+        }
         sweep_.stop();
         radio::set_fast_retune(false);
         portapack::receiver_model.set_target_frequency(peak_freq_);
@@ -930,6 +940,7 @@ bool ProSmartScanView::on_encoder(const EncoderEvent delta) {
 void ProSmartScanView::start_band() {
     const auto& b = kScanBands[band_idx_];
     btn_band_.set_subtitle(b.name);
+    btn_listen_.set_subtitle(b.start >= 5'000'000'000ULL ? "FPV TV" : "Audio");
     peak_freq_ = static_cast<FrequencyHz>(b.start + b.span / 2);
     portapack::receiver_model.set_target_frequency(peak_freq_);
     header_.set_frequency(peak_freq_);

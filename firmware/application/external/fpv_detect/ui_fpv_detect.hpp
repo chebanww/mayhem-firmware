@@ -16,6 +16,10 @@
 #include "ui.hpp"
 #include "ui_receiver.hpp"
 #include "ui_spectrum.hpp"
+#include "ui_font_fixed_5x8.hpp"
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
 
 namespace ui::external_app::fpv_detect {
 
@@ -36,12 +40,66 @@ static constexpr char band_labels[] = {'A', 'B', 'E', 'F', 'R'};
 
 #define FPV_RX_BW 750000
 
+class FpvThresholdBar : public NumberField {
+   public:
+    FpvThresholdBar(Point parent_pos, int length, range_t range, int32_t step, char fill_char)
+        : NumberField{parent_pos, length, range, step, fill_char},
+          bar_min_{range.first},
+          bar_max_{range.second} {}
+
+    void paint(Painter& painter) override {
+        const auto r = screen_rect();
+        const auto* theme = Theme::getInstance();
+        const bool foc = has_focus();
+        const Color bg = foc ? theme->bg_medium->background : theme->bg_darkest->background;
+        const Color col = theme->fg_yellow->foreground;
+        const Color fg = foc ? theme->fg_light->foreground : col;
+
+        painter.fill_rectangle(r, bg);
+        if (foc && r.width() >= 2) {
+            painter.fill_rectangle({r.left(), r.top(), r.width(), 1}, col);
+        }
+
+        char buf[8]{};
+        std::snprintf(buf, sizeof(buf), "%ld", static_cast<long>(value()));
+        const int len = static_cast<int>(std::strlen(buf));
+        const Coord tx = static_cast<Coord>(r.left() + std::max(0, (r.width() - len * 5) / 2));
+        painter.draw_string({tx, static_cast<Coord>(r.top() + 1)}, {font::fixed_5x8, bg, fg}, buf);
+
+        const Dim track_w = static_cast<Dim>(std::max<int>(4, r.width() - 2));
+        const Coord track_x = static_cast<Coord>(r.left() + 1);
+        const Coord track_y = static_cast<Coord>(r.top() + 10);
+        painter.fill_rectangle({track_x, track_y, track_w, 5}, foc ? col : theme->bg_light->background);
+        if (track_w > 2) {
+            const int inner_w = static_cast<int>(track_w) - 2;
+            painter.fill_rectangle({static_cast<Coord>(track_x + 1), static_cast<Coord>(track_y + 1),
+                                    static_cast<Dim>(inner_w), 3},
+                                   theme->bg_darkest->background);
+            const int32_t span = std::max<int32_t>(1, bar_max_ - bar_min_);
+            const int32_t clamped = std::clamp(value(), bar_min_, bar_max_) - bar_min_;
+            int fill_w = static_cast<int>((static_cast<int64_t>(clamped) * inner_w + span / 2) / span);
+            if (clamped > 0 && fill_w == 0) fill_w = 1;
+            if (fill_w > inner_w) fill_w = inner_w;
+            if (fill_w > 0) {
+                painter.fill_rectangle({static_cast<Coord>(track_x + 1), static_cast<Coord>(track_y + 1),
+                                        static_cast<Dim>(fill_w), 3},
+                                       col);
+            }
+        }
+    }
+
+   private:
+    int32_t bar_min_;
+    int32_t bar_max_;
+};
+
 class FpvDetectView : public View {
    public:
     explicit FpvDetectView(NavigationView& nav);
     ~FpvDetectView();
 
     void focus() override;
+    bool on_key(const KeyEvent key) override;
     std::string title() const override { return "FPV DETECT"; };
 
    private:
@@ -159,13 +217,14 @@ class FpvDetectView : public View {
             {"AutoScan", FPV_AUTO_SCAN_MODE},
         }};
 
-    Text text_freq{{UI_POS_X_RIGHT(20), UI_POS_Y(1), UI_POS_WIDTH(20), UI_POS_DEFAULT_HEIGHT}, ""};
+    Text text_freq{{UI_POS_X(10), UI_POS_Y(1), UI_POS_WIDTH(13), UI_POS_DEFAULT_HEIGHT}, ""};
+    Button button_next{{UI_POS_X_RIGHT(6), UI_POS_Y(1), UI_POS_WIDTH(6), UI_POS_DEFAULT_HEIGHT}, "Next"};
 
     Text text_state{{UI_POS_X(0), UI_POS_Y(2), UI_POS_WIDTH(12), UI_POS_DEFAULT_HEIGHT}, "SCANNING"};
     Text text_confidence{{UI_POS_X(12), UI_POS_Y(2), UI_POS_WIDTH(8), UI_POS_DEFAULT_HEIGHT}, "Posi 0%"};
     Text text_detect_label{{UI_POS_X_RIGHT(10), UI_POS_Y(2), UI_POS_WIDTH(5), UI_POS_DEFAULT_HEIGHT}, "Thr>"};
 
-    NumberField field_detect_threshold{
+    FpvThresholdBar field_detect_threshold{
         {UI_POS_X_RIGHT(5), UI_POS_Y(2)},
         4,
         {-100, 20},

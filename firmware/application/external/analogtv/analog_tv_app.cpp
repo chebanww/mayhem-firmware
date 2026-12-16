@@ -36,6 +36,7 @@ using namespace tonekey;
 #include "utility.hpp"
 
 #include "string_format.hpp"
+#include <cstdio>
 
 namespace ui::external_app::analogtv {
 
@@ -52,6 +53,10 @@ AnalogTvView::AnalogTvView(
                   &field_vga,
                   &options_modulation,
                   &field_volume,
+                  &label_fpv,
+                  &options_fpv_band,
+                  &options_fpv_ch,
+                  &text_fpv_mhz,
                   &tv});
 
     field_frequency.on_show_options = [this]() {
@@ -77,6 +82,18 @@ AnalogTvView::AnalogTvView(
 
     tv.on_select = [this](int32_t offset) {
         field_frequency.set_value(receiver_model.target_frequency() + offset);
+    };
+
+    text_fpv_mhz.set_style(Theme::getInstance()->fg_cyan);
+
+    options_fpv_band.on_change = [this](size_t, OptionsField::value_t v) {
+        fpv_band_ = static_cast<uint8_t>(v);
+        apply_fpv_channel();
+    };
+
+    options_fpv_ch.on_change = [this](size_t, OptionsField::value_t v) {
+        fpv_ch_ = static_cast<uint8_t>(v);
+        apply_fpv_channel();
     };
 
     update_modulation(static_cast<ReceiverModel::Mode>(modulation));
@@ -105,6 +122,39 @@ void AnalogTvView::set_parent_rect(const Rect new_parent_rect) {
 
 void AnalogTvView::focus() {
     field_frequency.focus();
+}
+
+bool AnalogTvView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left && (options_modulation.has_focus() || options_fpv_band.has_focus())) {
+        nav_.pop();
+        return true;
+    }
+    return false;
+}
+
+void AnalogTvView::apply_fpv_channel() {
+    static constexpr int64_t kFpvFreqs[5][8] = {
+        {5865000000LL, 5845000000LL, 5825000000LL, 5805000000LL, 5785000000LL, 5765000000LL, 5745000000LL, 5725000000LL},
+        {5733000000LL, 5752000000LL, 5771000000LL, 5790000000LL, 5809000000LL, 5828000000LL, 5847000000LL, 5866000000LL},
+        {5705000000LL, 5685000000LL, 5665000000LL, 5645000000LL, 5885000000LL, 5905000000LL, 5925000000LL, 5945000000LL},
+        {5740000000LL, 5760000000LL, 5780000000LL, 5800000000LL, 5820000000LL, 5840000000LL, 5860000000LL, 5880000000LL},
+        {5658000000LL, 5695000000LL, 5732000000LL, 5769000000LL, 5806000000LL, 5843000000LL, 5880000000LL, 5917000000LL},
+    };
+    static constexpr char kBandChars[5] = {'A', 'B', 'E', 'F', 'R'};
+
+    if (fpv_band_ == 0 || fpv_band_ > 5 || fpv_ch_ >= 8) {
+        text_fpv_mhz.set("5.8G / UHF TV");
+        return;
+    }
+
+    const int64_t freq = kFpvFreqs[fpv_band_ - 1][fpv_ch_];
+    field_frequency.set_value(freq);
+    char buf[20]{};
+    std::snprintf(buf, sizeof(buf), "%c%d  %ld MHz",
+                  kBandChars[fpv_band_ - 1],
+                  static_cast<int>(fpv_ch_ + 1),
+                  static_cast<long>(freq / 1000000LL));
+    text_fpv_mhz.set(buf);
 }
 
 void AnalogTvView::on_baseband_bandwidth_changed(uint32_t bandwidth_hz) {

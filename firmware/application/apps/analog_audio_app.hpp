@@ -84,6 +84,31 @@ enum class AMSpectrumZoomOption : int32_t {
     X4 = 18,
 };
 
+class ProMiniNumberField : public NumberField {
+   public:
+    ProMiniNumberField(Point parent_pos,
+                       int length,
+                       range_t range,
+                       int32_t step,
+                       char fill_char,
+                       bool warn_accent = false)
+        : NumberField{parent_pos, length, range, step, fill_char},
+          bar_min_{range.first},
+          bar_max_{range.second},
+          warn_accent_{warn_accent} {}
+
+    void paint(Painter& painter) override {
+        const auto* theme = Theme::getInstance();
+        const Color col = warn_accent_ ? theme->fg_yellow->foreground : theme->fg_cyan->foreground;
+        paint_mini_bar(painter, screen_rect(), value(), bar_min_, bar_max_, has_focus(), col, col);
+    }
+
+   private:
+    int32_t bar_min_;
+    int32_t bar_max_;
+    bool warn_accent_;
+};
+
 class AMOptionsView : public View {
    public:
     AMOptionsView(AnalogAudioView* view, Rect parent_rect, const Style* style);
@@ -112,12 +137,13 @@ class AMOptionsView : public View {
     Text label_squelch{
         {UI_POS_X(10), UI_POS_Y(0), UI_POS_WIDTH(2), UI_POS_HEIGHT(1)},
         "SQ"};
-    NumberField field_squelch{
+    ProMiniNumberField field_squelch{
         {UI_POS_X(13), UI_POS_Y(0)},
-        2,
+        3,
         {0, 99},
         1,
         ' ',
+        false,
     };
 };
 
@@ -164,14 +190,15 @@ class NBFMOptionsView : public View {
         }};
 
     Text text_squelch{
-        {UI_POS_X(7), UI_POS_Y(0), UI_POS_WIDTH(8), UI_POS_HEIGHT(1)},
-        "SQ   /99"};
-    NumberField field_squelch{
+        {UI_POS_X(7), UI_POS_Y(0), UI_POS_WIDTH(2), UI_POS_HEIGHT(1)},
+        "SQ"};
+    ProMiniNumberField field_squelch{
         {UI_POS_X(10), UI_POS_Y(0)},
-        2,
+        3,
         {0, 99},
         1,
         ' ',
+        false,
     };
 };
 
@@ -234,12 +261,13 @@ class SPECOptionsView : public View {
     Text text_speed{
         {UI_POS_X(9), UI_POS_Y(0), UI_POS_WIDTH(2), UI_POS_HEIGHT(1)},
         "SP"};
-    NumberField field_speed{
+    ProMiniNumberField field_speed{
         {UI_POS_X(12), UI_POS_Y(0)},
         2,
         {0, 63},
         1,
         ' ',
+        true,
     };
     // CLS: classic spectrum. FST: the spectrum analyzer engine (windowed,
     // power averaged FFT, no DC spike on H1), SP sets the speed as in CLS
@@ -271,6 +299,7 @@ class AnalogAudioView : public View {
 
     void set_parent_rect(Rect new_parent_rect) override;
     void focus() override;
+    bool on_key(const KeyEvent key) override;
 
     std::string title() const override { return "Audio RX"; };
 
@@ -301,7 +330,7 @@ class AnalogAudioView : public View {
 #endif
 
    private:
-    static constexpr ui::Dim header_height = 3 * 16;
+    static constexpr ui::Dim header_height = 4 * 16;
 
     NavigationView& nav_;
     RxRadioState radio_state_{};
@@ -405,6 +434,30 @@ class AnalogAudioView : public View {
         RecordView::FileType::WAV,
         4096,
         4};
+
+    Text label_preset{
+        {UI_POS_X(0), UI_POS_Y(3), UI_POS_WIDTH(5), UI_POS_HEIGHT(1)},
+        "Band:"};
+
+    OptionsField options_preset{
+        {UI_POS_X(5), UI_POS_Y(3)},
+        12,
+        {
+            {"Manual      ", 0},
+            {"FM 100.5 MHz", 1},
+            {"PMR 446.006 ", 2},
+            {"LPD 433.075 ", 3},
+            {"Air 125.000 ", 4},
+            {"2m  145.500 ", 5},
+            {"NOAA 137.100", 6},
+            {"433 Spectrum", 7},
+        }};
+
+    Button button_scan{
+        {UI_POS_X_RIGHT(11), UI_POS_Y(3), UI_POS_WIDTH(11), UI_POS_HEIGHT(1)},
+        "Smart Scan"};
+
+    void apply_preset(int32_t preset_id);
 
     spectrum::WaterfallView waterfall{true};
 

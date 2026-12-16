@@ -32,6 +32,7 @@
 #include "ui_freqman.hpp"
 #include "utility.hpp"
 #include "radio.hpp"
+#include "ui_pro/pro_launcher.hpp"
 
 #include <algorithm>
 
@@ -324,6 +325,9 @@ AnalogAudioView::AnalogAudioView(
                   &field_volume,
                   &text_ctcss,
                   &record_view,
+                  &label_preset,
+                  &options_preset,
+                  &button_scan,
 #ifdef PRALINE
                   &waterfall,
                   &button_pro
@@ -389,6 +393,14 @@ AnalogAudioView::AnalogAudioView(
 #ifdef PRALINE
     button_pro.on_select = [this](Button&) { this->on_show_options_praline(); };
 #endif
+
+    options_preset.on_change = [this](size_t, OptionsField::value_t v) {
+        this->apply_preset(v);
+    };
+
+    button_scan.on_select = [this](Button&) {
+        nav_.replace<ui::pro::ProSmartScanView>();
+    };
 
     audio::output::start();
 
@@ -657,6 +669,64 @@ void AnalogAudioView::set_parent_rect(Rect new_parent_rect) {
 
 void AnalogAudioView::focus() {
     field_frequency.focus();
+}
+
+bool AnalogAudioView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left && (options_modulation.has_focus() || options_preset.has_focus())) {
+        nav_.pop();
+        return true;
+    }
+    return false;
+}
+
+void AnalogAudioView::apply_preset(int32_t preset_id) {
+    rf::Frequency f = 0;
+    rf::Frequency step = 25000;
+    ReceiverModel::Mode mode = ReceiverModel::Mode::NarrowbandFMAudio;
+
+    switch (preset_id) {
+        case 1:  // FM Radio
+            f = 100'500'000;
+            step = 100'000;
+            mode = ReceiverModel::Mode::WidebandFMAudio;
+            break;
+        case 2:  // PMR 446 Ch1
+            f = 446'006'250;
+            step = 12'500;
+            mode = ReceiverModel::Mode::NarrowbandFMAudio;
+            break;
+        case 3:  // LPD 433 Ch1
+            f = 433'075'000;
+            step = 25'000;
+            mode = ReceiverModel::Mode::NarrowbandFMAudio;
+            break;
+        case 4:  // Airband AM
+            f = 125'000'000;
+            step = 25'000;
+            mode = ReceiverModel::Mode::AMAudio;
+            break;
+        case 5:  // 2m Ham
+            f = 145'500'000;
+            step = 12'500;
+            mode = ReceiverModel::Mode::NarrowbandFMAudio;
+            break;
+        case 6:  // NOAA APT
+            f = 137'100'000;
+            step = 25'000;
+            mode = ReceiverModel::Mode::WFMAudioAMApt;
+            break;
+        case 7:  // 433 Spectrum
+            f = 433'920'000;
+            step = 25'000;
+            mode = ReceiverModel::Mode::SpectrumAnalysis;
+            break;
+        default:
+            return;
+    }
+
+    on_frequency_step_changed(step);
+    options_modulation.set_by_value(toUType(mode));
+    set_frequency_absolute(f);
 }
 
 void AnalogAudioView::on_baseband_bandwidth_changed(uint32_t bandwidth_hz) {
