@@ -23,19 +23,12 @@ jobs:
       - name: Get version
         id: version
         run: echo "version=$(cat .github/workflows/version.txt)" >> $GITHUB_OUTPUT
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
       - name: Prepare Dockerfile (no Docker Hub)
-        run: sed 's|^FROM ubuntu:noble|FROM public.ecr.aws/ubuntu/ubuntu:24.04|' dockerfile-nogit > dockerfile-hpro
-      - name: Build the Docker image (cached)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: dockerfile-hpro
-          tags: portapack-dev:latest
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+        run: |
+          sed 's|^FROM[[:space:]]*ubuntu:noble|FROM public.ecr.aws/ubuntu/ubuntu:24.04|' dockerfile-nogit > dockerfile-hpro
+          head -n 3 dockerfile-hpro
+      - name: Build the Docker image
+        run: docker build -t portapack-dev -f dockerfile-hpro .
       - name: Make build folder
         run: mkdir -p ${{ github.workspace }}/build
       - name: Compile HackRF Pro firmware
