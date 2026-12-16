@@ -100,6 +100,7 @@ class SubGhzDView : public View {
     ~SubGhzDView();
 
     void focus() override;
+    bool on_key(const KeyEvent key) override;
 
     std::string title() const override { return "SubGhzD"; };
     static const char* getSensorTypeName(FPROTO_SUBGHZD_SENSOR type);
@@ -152,6 +153,24 @@ class SubGhzDView : public View {
         "Log",
         true};
 
+    Text label_band{
+        {16 * 8, 18, 5 * 8, 16},
+        "Band:"};
+
+    OptionsField options_band{
+        {21 * 8, 18},
+        9,
+        {
+            {"Manual   ", 0},
+            {"433.92MHz", 1},
+            {"315.00MHz", 2},
+            {"868.35MHz", 3},
+            {"915.00MHz", 4},
+            {"433.42Som", 5},
+        }};
+
+    void apply_band_preset(int32_t preset_id);
+
     static constexpr auto header_height = 3 * 16;
 
     std::unique_ptr<SubGhzDLogger> logger{};
@@ -185,6 +204,7 @@ class SubGhzDRecentEntryDetailView : public View {
 
     void update_data();
     void focus() override;
+    bool on_key(const KeyEvent key) override;
 
    private:
     NavigationView& nav_;

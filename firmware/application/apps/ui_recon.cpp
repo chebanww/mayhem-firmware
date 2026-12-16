@@ -68,8 +68,8 @@ void ReconView::reload_restart_recon() {
         button_scanner_mode.set_style(Theme::getInstance()->fg_red);
         button_scanner_mode.set_text("SCAN");
     } else {
-        file_name.set_style(Theme::getInstance()->fg_blue);
-        button_scanner_mode.set_style(Theme::getInstance()->fg_blue);
+        file_name.set_style(Theme::getInstance()->fg_cyan);
+        button_scanner_mode.set_style(Theme::getInstance()->fg_cyan);
         button_scanner_mode.set_text("RECON");
     }
     if (frequency_list.size() > FREQMAN_MAX_PER_FILE) {
@@ -170,7 +170,7 @@ void ReconView::update_description() {
 void ReconView::colorize_waits() {
     // colorize wait on match
     if (wait == 0) {
-        field_wait.set_style(Theme::getInstance()->fg_blue);
+        field_wait.set_style(Theme::getInstance()->fg_cyan);
     } else if (wait >= 500) {
         field_wait.set_style(Theme::getInstance()->bg_darkest);
     } else if (wait > -500 && wait < 500) {
@@ -311,6 +311,22 @@ void ReconView::handle_retune() {
 
 void ReconView::focus() {
     button_pause.focus();
+}
+
+bool ReconView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left && !recon_tx &&
+        (field_lna.has_focus() ||
+         text_cycle.has_focus() ||
+         button_manual_start.has_focus() ||
+         field_recon_match_mode.has_focus() ||
+         field_nblocks.has_focus() ||
+         field_mode.has_focus() ||
+         button_pause.has_focus() ||
+         button_dir.has_focus())) {
+        nav_.pop();
+        return true;
+    }
+    return false;
 }
 
 ReconView::~ReconView() {
@@ -643,7 +659,7 @@ ReconView::ReconView(NavigationView& nav)
         manual_mode = false;
         if (scanner_mode) {
             scanner_mode = false;
-            button_scanner_mode.set_style(Theme::getInstance()->fg_blue);
+            button_scanner_mode.set_style(Theme::getInstance()->fg_cyan);
             button_scanner_mode.set_text("RECON");
             button_remove.set_text("<REMOVE>");
         } else {
@@ -721,7 +737,7 @@ ReconView::ReconView(NavigationView& nav)
     };
 
     // PRE-CONFIGURATION:
-    button_scanner_mode.set_style(Theme::getInstance()->fg_blue);
+    button_scanner_mode.set_style(Theme::getInstance()->fg_cyan);
     button_scanner_mode.set_text("RECON");
     file_name.set("=>");
 
@@ -772,9 +788,9 @@ void ReconView::frequency_file_load() {
         desc_cycle.set_style(Theme::getInstance()->fg_red);
         button_scanner_mode.set_text("SCAN");
     } else {
-        file_name.set_style(Theme::getInstance()->fg_blue);
-        button_scanner_mode.set_style(Theme::getInstance()->fg_blue);
-        desc_cycle.set_style(Theme::getInstance()->fg_blue);
+        file_name.set_style(Theme::getInstance()->fg_cyan);
+        button_scanner_mode.set_style(Theme::getInstance()->fg_cyan);
+        desc_cycle.set_style(Theme::getInstance()->fg_cyan);
         button_scanner_mode.set_text("RECON");
     }
 

@@ -55,10 +55,16 @@ ProtoView::ProtoView(NavigationView& nav)
                   &number_shift,
                   &button_reset,
                   &button_pause,
+        &label_band,
+        &options_band,
                   &waveform,
                   &waveform2,
                   &waveform3,
                   &waveform4});
+
+    options_band.on_change = [this](size_t, OptionsField::value_t v) {
+        this->apply_band_preset(v);
+    };
 
     field_frequency.set_step(100);
     options_zoom.on_change = [this](size_t, int32_t v) {
@@ -238,6 +244,30 @@ ProtoView::~ProtoView() {
     audio::output::stop();
     receiver_model.disable();
     baseband::shutdown();
+}
+
+bool ProtoView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left &&
+        (field_frequency.has_focus() ||
+         options_zoom.has_focus() ||
+         number_shift.has_focus() ||
+         options_band.has_focus())) {
+        nav_.pop();
+        return true;
+    }
+    return false;
+}
+
+void ProtoView::apply_band_preset(int32_t preset_id) {
+    rf::Frequency f = 0;
+    switch (preset_id) {
+        case 1: f = 433'920'000; break;
+        case 2: f = 315'000'000; break;
+        case 3: f = 868'350'000; break;
+        case 4: f = 915'000'000; break;
+        default: return;
+    }
+    field_frequency.set_value(f);
 }
 
 }  // namespace ui::external_app::protoview

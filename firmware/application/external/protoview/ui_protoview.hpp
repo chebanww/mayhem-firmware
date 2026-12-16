@@ -36,10 +36,67 @@
 #include "radio_state.hpp"
 #include "log_file.hpp"
 #include "utility.hpp"
+#include "ui_font_fixed_5x8.hpp"
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
 
 using namespace ui;
 
 namespace ui::external_app::protoview {
+
+class ProtoShiftBar : public NumberField {
+   public:
+    ProtoShiftBar(Point parent_pos, int length, range_t range, int32_t step, char fill_char)
+        : NumberField{parent_pos, length, range, step, fill_char},
+          bar_min_{range.first},
+          bar_max_{range.second} {}
+
+    void paint(Painter& painter) override {
+        const auto r = screen_rect();
+        const auto* theme = Theme::getInstance();
+        const bool foc = has_focus();
+        const Color bg = foc ? theme->bg_medium->background : theme->bg_darkest->background;
+        const Color col = theme->fg_cyan->foreground;
+        const Color fg = foc ? theme->fg_light->foreground : col;
+
+        painter.fill_rectangle(r, bg);
+        if (foc && r.width() >= 2) {
+            painter.fill_rectangle({r.left(), r.top(), r.width(), 1}, col);
+        }
+
+        char buf[10]{};
+        std::snprintf(buf, sizeof(buf), "%ld", static_cast<long>(value()));
+        const int len = static_cast<int>(std::strlen(buf));
+        const Coord tx = static_cast<Coord>(r.left() + std::max(0, (r.width() - len * 5) / 2));
+        painter.draw_string({tx, static_cast<Coord>(r.top() + 1)}, {font::fixed_5x8, bg, fg}, buf);
+
+        const Dim track_w = static_cast<Dim>(std::max<int>(4, r.width() - 2));
+        const Coord track_x = static_cast<Coord>(r.left() + 1);
+        const Coord track_y = static_cast<Coord>(r.top() + 10);
+        painter.fill_rectangle({track_x, track_y, track_w, 5}, foc ? col : theme->bg_light->background);
+        if (track_w > 2) {
+            const int inner_w = static_cast<int>(track_w) - 2;
+            painter.fill_rectangle({static_cast<Coord>(track_x + 1), static_cast<Coord>(track_y + 1),
+                                    static_cast<Dim>(inner_w), 3},
+                                   theme->bg_darkest->background);
+            const int32_t span = std::max<int32_t>(1, bar_max_ - bar_min_);
+            const int32_t clamped = std::clamp(value(), bar_min_, bar_max_) - bar_min_;
+            int fill_w = static_cast<int>((static_cast<int64_t>(clamped) * inner_w + span / 2) / span);
+            if (clamped > 0 && fill_w == 0) fill_w = 1;
+            if (fill_w > inner_w) fill_w = inner_w;
+            if (fill_w > 0) {
+                painter.fill_rectangle({static_cast<Coord>(track_x + 1), static_cast<Coord>(track_y + 1),
+                                        static_cast<Dim>(fill_w), 3},
+                                       col);
+            }
+        }
+    }
+
+   private:
+    int32_t bar_min_;
+    int32_t bar_max_;
+};
 
 class ProtoView : public View {
    public:
@@ -47,6 +104,7 @@ class ProtoView : public View {
     ~ProtoView();
 
     void focus() override;
+    bool on_key(const KeyEvent key) override;
 
     std::string title() const override { return "ProtoView"; };
 
@@ -95,7 +153,7 @@ class ProtoView : public View {
          {"500", 500},
          {"1000", 1000}}};
 
-    NumberField number_shift{
+    ProtoShiftBar number_shift{
         {UI_POS_X(7), UI_POS_Y(2)},
         5,
         {-MAXSIGNALBUFFER, MAXSIGNALBUFFER},
@@ -110,13 +168,30 @@ class ProtoView : public View {
         {UI_POS_X_RIGHT(12), UI_POS_Y(2.5), UI_POS_WIDTH(12), UI_POS_HEIGHT(1.5)},
         LanguageHelper::currentMessages[LANG_PAUSE]};
 
+    Text label_band{
+        {UI_POS_X(0), UI_POS_Y(3), UI_POS_WIDTH(5), UI_POS_HEIGHT(1)},
+        "Band:"};
+
+    OptionsField options_band{
+        {UI_POS_X(5), UI_POS_Y(3)},
+        7,
+        {
+            {"Manual ", 0},
+            {"433.92 ", 1},
+            {"315.00 ", 2},
+            {"868.35 ", 3},
+            {"915.00 ", 4},
+        }};
+
+    void apply_band_preset(int32_t preset_id);
+
     Waveform waveform{
         {UI_POS_X(0), UI_POS_Y(4), UI_POS_MAXWIDTH, (UI_POS_HEIGHT_REMAINING(5) / 4) - 4},
         waveform_buffer,
         0,
         0,
         true,
-        Theme::getInstance()->fg_yellow->foreground};
+        Theme::getInstance()->fg_cyan->foreground};
 
     Waveform waveform2{
         {UI_POS_X(0), UI_POS_Y(4) + (UI_POS_HEIGHT_REMAINING(5) / 4), UI_POS_MAXWIDTH, (UI_POS_HEIGHT_REMAINING(5) / 4) - 4},
@@ -124,7 +199,7 @@ class ProtoView : public View {
         0,
         0,
         true,
-        Theme::getInstance()->fg_yellow->foreground};
+        Theme::getInstance()->fg_cyan->foreground};
 
     Waveform waveform3{
         {UI_POS_X(0), UI_POS_Y(4) + 2 * (UI_POS_HEIGHT_REMAINING(5) / 4), UI_POS_MAXWIDTH, (UI_POS_HEIGHT_REMAINING(5) / 4) - 4},
@@ -132,7 +207,7 @@ class ProtoView : public View {
         0,
         0,
         true,
-        Theme::getInstance()->fg_yellow->foreground};
+        Theme::getInstance()->fg_cyan->foreground};
 
     Waveform waveform4{
         {UI_POS_X(0), UI_POS_Y(4) + 3 * (UI_POS_HEIGHT_REMAINING(5) / 4), UI_POS_MAXWIDTH, (UI_POS_HEIGHT_REMAINING(5) / 4) - 4},
@@ -140,7 +215,7 @@ class ProtoView : public View {
         0,
         0,
         true,
-        Theme::getInstance()->fg_yellow->foreground};
+        Theme::getInstance()->fg_cyan->foreground};
 
     bool needCntReset = false;
     bool paused = false;

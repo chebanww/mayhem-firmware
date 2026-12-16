@@ -140,7 +140,13 @@ SubGhzDView::SubGhzDView(NavigationView& nav)
                   &field_frequency,
                   &button_clear_list,
                   &check_log,
+        &label_band,
+        &options_band,
                   &recent_entries_view});
+
+    options_band.on_change = [this](size_t, OptionsField::value_t v) {
+        this->apply_band_preset(v);
+    };
 
     baseband::run_image(portapack::spi_flash::image_tag_subghzd);
     logger = std::make_unique<SubGhzDLogger>();
@@ -905,4 +911,36 @@ void SubGhzDRecentEntryDetailView::parseProtocol() {
         return;
     }
 }
+bool SubGhzDView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left &&
+        (field_frequency.has_focus() ||
+         button_clear_list.has_focus() ||
+         recent_entries_view.has_focus())) {
+        nav_.pop();
+        return true;
+    }
+    return false;
+}
+
+void SubGhzDView::apply_band_preset(int32_t preset_id) {
+    rf::Frequency f = 0;
+    switch (preset_id) {
+        case 1: f = 433'920'000; break;
+        case 2: f = 315'000'000; break;
+        case 3: f = 868'350'000; break;
+        case 4: f = 915'000'000; break;
+        case 5: f = 433'420'000; break;
+        default: return;
+    }
+    field_frequency.set_value(f);
+}
+
+bool SubGhzDRecentEntryDetailView::on_key(const KeyEvent key) {
+    if (key == KeyEvent::Left) {
+        nav_.pop();
+        return true;
+    }
+    return false;
+}
+
 }  // namespace ui

@@ -65,6 +65,7 @@ class ReconView : public View {
     ~ReconView();
 
     void focus() override;
+    bool on_key(const KeyEvent key) override;
 
     std::string title() const override { return "Recon"; };
 
@@ -321,12 +322,13 @@ class ReconView : public View {
         {23 * 8, 9 * 16, 7 * 8, 28},
         "SEARCH"};
 
-    NumberField field_nblocks{
+    ProMiniNumberField field_nblocks{
         {8 * 8, 24 * 8 + 4},
         2,
         {1, 99},
         1,
         ' ',
+        false,
     };
 
     NumberField field_wait{
@@ -355,12 +357,13 @@ class ReconView : public View {
         6,
         {}};
 
-    NumberField field_squelch{
+    ProMiniNumberField field_squelch{
         {26 * 8, (26 * 8) + 4},
         3,
         {-90, 20},
         1,
         ' ',
+        true,
     };
 
     ButtonWithEncoder button_pause{
