@@ -133,4 +133,51 @@ inline void format_antenna_advice(FrequencyHz f, AntennaType ant, char* out, siz
     std::snprintf(out, sz, "Ideal length: ~%lu.%lucm", mm / 10, mm % 10);
 }
 
+inline const char* identify_fpv_channel(FrequencyHz f) {
+    static constexpr int64_t kFreqs[5][8] = {
+        {5865000000LL, 5845000000LL, 5825000000LL, 5805000000LL, 5785000000LL, 5765000000LL, 5745000000LL, 5725000000LL},
+        {5733000000LL, 5752000000LL, 5771000000LL, 5790000000LL, 5809000000LL, 5828000000LL, 5847000000LL, 5866000000LL},
+        {5705000000LL, 5685000000LL, 5665000000LL, 5645000000LL, 5885000000LL, 5905000000LL, 5925000000LL, 5945000000LL},
+        {5740000000LL, 5760000000LL, 5780000000LL, 5800000000LL, 5820000000LL, 5840000000LL, 5860000000LL, 5880000000LL},
+        {5658000000LL, 5695000000LL, 5732000000LL, 5769000000LL, 5806000000LL, 5843000000LL, 5880000000LL, 5917000000LL},
+    };
+    static constexpr const char* kNames[5][8] = {
+        {"FPV A1", "FPV A2", "FPV A3", "FPV A4", "FPV A5", "FPV A6", "FPV A7", "FPV A8"},
+        {"FPV B1", "FPV B2", "FPV B3", "FPV B4", "FPV B5", "FPV B6", "FPV B7", "FPV B8"},
+        {"FPV E1", "FPV E2", "FPV E3", "FPV E4", "FPV E5", "FPV E6", "FPV E7", "FPV E8"},
+        {"FPV F1", "FPV F2", "FPV F3", "FPV F4", "FPV F5", "FPV F6", "FPV F7", "FPV F8"},
+        {"FPV R1", "FPV R2", "FPV R3", "FPV R4", "FPV R5", "FPV R6", "FPV R7", "FPV R8"},
+    };
+    int64_t best_diff = 5'000'000LL;
+    const char* best = "5.8G FPV Video";
+    for (int b = 0; b < 5; ++b) {
+        for (int c = 0; c < 8; ++c) {
+            const int64_t diff = (f > kFreqs[b][c]) ? (f - kFreqs[b][c]) : (kFreqs[b][c] - f);
+            if (diff < best_diff) {
+                best_diff = diff;
+                best = kNames[b][c];
+            }
+        }
+    }
+    return best;
+}
+
+inline const char* identify_signal_hint(FrequencyHz f) {
+    if (f >= 87'500'000 && f <= 108'000'000)      return "FM Radio (WFM)";
+    if (f >= 118'000'000 && f <= 137'000'000)     return "Airband (AM)";
+    if (f >  137'000'000 && f <= 138'000'000)     return "NOAA Sat (APT)";
+    if (f >= 144'000'000 && f <= 146'000'000)     return "2m Ham (NFM)";
+    if (f >= 156'000'000 && f <= 162'500'000)     return "Marine / AIS";
+    if (f >= 314'500'000 && f <= 315'500'000)     return "315 Remote OOK";
+    if (f >= 433'050'000 && f <= 434'790'000)     return "433 ISM / LPD";
+    if (f >= 446'000'000 && f <= 446'200'000)     return "PMR446 (NFM)";
+    if (f >= 868'000'000 && f <= 870'000'000)     return "868 ISM / LoRa";
+    if (f >= 902'000'000 && f <= 928'000'000)     return "915 ISM / LoRa";
+    if (f >= 1'088'000'000 && f <= 1'092'000'000) return "ADS-B Aircraft";
+    if (f >= 1'573'000'000 && f <= 1'578'000'000) return "GPS L1 (1575)";
+    if (f >= 2'400'000'000 && f <= 2'485'000'000) return "2.4G WiFi/BLE";
+    if (f >= 5'640'000'000 && f <= 5'950'000'000) return identify_fpv_channel(f);
+    return "RF Signal";
+}
+
 }  // namespace ui::pro

@@ -177,7 +177,17 @@ private:
     void refresh_labels();
 };
 
-// Flicker-free spectrum + rolling color waterfall + peak telemetry
+struct ScanHit {
+    FrequencyHz freq{ 0 };
+    int16_t delta_db{ 0 };
+};
+
+struct ScanHit {
+    FrequencyHz freq{ 0 };
+    int16_t delta_db{ 0 };
+};
+
+// Flicker-free spectrum + peak hold + rolling waterfall + CLIP! + signal hint
 class ProSpectrumPlot : public Widget {
 public:
     static constexpr size_t kBars = 111;
@@ -188,24 +198,29 @@ public:
     ProSpectrumPlot& operator=(const ProSpectrumPlot&) = delete;
 
     void update_data(const std::array<uint8_t, kBars>& bars,
+                     const std::array<uint8_t, kBars>& hold,
                      uint16_t peak_bar,
                      FrequencyHz peak_freq,
                      int16_t peak_db,
                      bool bg_valid,
-                     const char* band_name) {
+                     bool clipping,
+                     bool paused) {
         bars_ = bars;
+        hold_ = hold;
         peak_bar_ = peak_bar;
         peak_freq_ = peak_freq;
         peak_db_ = peak_db;
         bg_valid_ = bg_valid;
-        band_name_ = band_name;
-        has_new_row_ = true;
+        clipping_ = clipping;
+        paused_ = paused;
+        has_new_row_ = !paused;
         set_dirty();
     }
 
     void reset_frame() {
         frame_drawn_ = false;
         prev_h_.fill(0);
+        prev_hold_h_.fill(0);
         prev_peak_bar_ = 0xFFFF;
         wf_row_ = 0;
         has_new_row_ = false;
@@ -216,22 +231,66 @@ public:
 
 private:
     std::array<uint8_t, kBars> bars_{};
+    std::array<uint8_t, kBars> hold_{};
     std::array<uint8_t, kBars> prev_h_{};
+    std::array<uint8_t, kBars> prev_hold_h_{};
     uint16_t peak_bar_{ 55 };
     uint16_t prev_peak_bar_{ 0xFFFF };
     FrequencyHz peak_freq_{ 433'920'000 };
     int16_t peak_db_{ 0 };
     bool bg_valid_{ false };
-    const char* band_name_{ "433 ISM" };
+    bool clipping_{ false };
+    bool paused_{ false };
     bool frame_drawn_{ false };
     bool has_new_row_{ false };
     uint8_t wf_row_{ 0 };
 };
 
-// Smart Spectrum Scanner with waterfall, BG subtraction & 0..MAX LNA/VGA bars
+// Peak action hub: cycle burst hits -> Listen / Capture / Decode / Save to QUICK_HITS
+class ProPeakActionView : public View {
+public:
+    static constexpr size_t kMaxHits = 5;
+
+    ProPeakActionView(NavigationView& nav,
+                      const std::array<ScanHit, kMaxHits>& hits,
+                      size_t hit_count,
+                      FrequencyHz fallback_freq,
+                      size_t return_band_idx);
+    ProPeakActionView(const ProPeakActionView&) = delete;
+    ProPeakActionView& operator=(const ProPeakActionView&) = delete;
+
+    void focus() override;
+    void paint(Painter& painter) override;
+    bool on_key(const KeyEvent key) override;
+    bool on_encoder(const EncoderEvent delta) override;
+    std::string title() const override { return "Peak Action"; }
+
+private:
+    NavigationView& nav_;
+    std::array<ScanHit, kMaxHits> hits_;
+    size_t hit_count_;
+    size_t selected_hit_{ 0 };
+    size_t return_band_idx_;
+    char hit_title_[28]{};
+    char hit_sub_[36]{};
+
+    ProSubBar header_;
+    ProCard card_hit_;
+    ProCard card_listen_;
+    ProCard card_capture_;
+    ProCard card_decode_;
+    ProCard card_save_;
+    ProFooterHint footer_;
+
+    void refresh_hit_ui();
+    FrequencyHz active_freq() const;
+    void save_to_quick_hits();
+};
+
+// Smart Spectrum Scanner with Peak Hold, Burst Log, CLIP! + Auto-Gain & Action Menu
 class ProSmartScanView : public View {
 public:
-    explicit ProSmartScanView(NavigationView& nav);
+    explicit ProSmartScanView(NavigationView& nav, size_t initial_band_idx = 0);
     ~ProSmartScanView();
     ProSmartScanView(const ProSmartScanView&) = delete;
     ProSmartScanView& operator=(const ProSmartScanView&) = delete;
@@ -244,6 +303,7 @@ public:
 
 private:
     static constexpr size_t kBars = ProSpectrumPlot::kBars;
+    static constexpr size_t kMaxHits = ProPeakActionView::kMaxHits;
     NavigationView& nav_;
     RxRadioState radio_state_{ ReceiverModel::Mode::SpectrumAnalysis };
     spec_an::Sweep sweep_{};
@@ -252,19 +312,27 @@ private:
     ProSpectrumPlot plot_;
     ProCard btn_band_;
     ProCard btn_bg_;
-    ProCard btn_listen_;
+    ProCard btn_action_;
     ProRangeBar bar_lna_;
     ProRangeBar bar_vga_;
     ProCard btn_amp_;
+    ProCard btn_auto_;
+    ProCard btn_hold_;
     ProFooterHint footer_;
 
     size_t band_idx_{ 0 };
     bool amp_on_{ false };
     bool bg_valid_{ false };
     bool bg_capture_req_{ false };
+    bool paused_{ false };
+    bool clipping_{ false };
+    uint8_t last_raw_max_{ 0 };
     std::array<uint8_t, kBars> cur_pwr_{};
     std::array<uint8_t, kBars> bg_pwr_{};
     std::array<uint8_t, kBars> disp_pwr_{};
+    std::array<uint8_t, kBars> hold_pwr_{};
+    std::array<ScanHit, kMaxHits> hits_{};
+    size_t hit_count_{ 0 };
     FrequencyHz peak_freq_{ 433'920'000 };
     int16_t peak_delta_db_{ 0 };
     uint16_t peak_bar_{ 55 };
@@ -272,6 +340,8 @@ private:
 
     void start_band();
     void apply_rf_gain();
+    void run_auto_gain();
+    void record_hit(FrequencyHz freq, int16_t delta_db);
     void on_slice(const SpecAnSliceMessage& message);
 
     MessageHandlerRegistration msg_captured_{
