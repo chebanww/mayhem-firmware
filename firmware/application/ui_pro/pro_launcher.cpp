@@ -7,6 +7,7 @@
 #include "analog_audio_app.hpp"
 #include "capture_app.hpp"
 #include "freqman.hpp"
+#include "ui_freqman.hpp"
 #include "freqman_db.hpp"
 #include <algorithm>
 #include <cstdio>

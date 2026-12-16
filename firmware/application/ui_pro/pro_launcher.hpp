@@ -182,11 +182,6 @@ struct ScanHit {
     int16_t delta_db{ 0 };
 };
 
-struct ScanHit {
-    FrequencyHz freq{ 0 };
-    int16_t delta_db{ 0 };
-};
-
 // Flicker-free spectrum + peak hold + rolling waterfall + CLIP! + signal hint
 class ProSpectrumPlot : public Widget {
 public:
